@@ -1,60 +1,110 @@
-# BossTodo
+# BossTodo · 你的超级秘书
 
-BossTodo 是面向个人和小团队场景的任务管理桌面客户端，基于 [gusibi/MoliTodo](https://github.com/gusibi/MoliTodo) 衍生开发，沿用 MIT 许可证。感谢原作者 gusibi 和 MoliTodo 的贡献者。
+## 你交代一句，秘书惦记到底。
 
-核心方向是 Agent 秘书：通过已授权的外部 Agent 理解交办，BossTodo 负责保存、展示任务、负责人、时间、提醒与进展，减少重复录入。客户端本身不内置大模型。
+**我们想做最好用的个人 AI Todo，让每个忙碌的人，都拥有职业秘书的从容。**
 
-当前公开版本：`3.0.0-dev.1`，仍处于开发阶段。已包含任务和子任务、负责人、日历、重复规则、提醒、番茄专注以及云端同步客户端。团队空间、成员权限和多人共享清单仍是后续能力。
+见客户、开会议、交代同事、等一份报价、审一版方案……真正让人累的，是做着眼前的事，心里还挂着一长串后续。
 
-## 公开范围
+“他答应什么时候给我？”“这件事是不是该问一下了？”“下个会开始前，我还得准备什么？”
 
-本仓库包含 Electron/Vue 桌面客户端、SQLite 持久化、公开同步合同、基础测试和构建配置。账号登录、多设备同步、远程 MCP 和云端提醒需要另外部署兼容服务并提供授权；私有云实现、真实账号、数据库和生产运维配置不在本仓库。
+**把这些牵挂，交给 BossTodo。** 通过你已授权的 AI Agent 说出安排，秘书理清负责人、时间和下一步；BossTodo 记住事项、按时提醒，把每次跟进和进展接在一起。
 
-代码中的账号边界仍然有效；公开源码不代表提供公共云账号或免登录服务。开发阶段不承诺兼容旧数据库，使用独立测试目录，不覆盖真实资料。
+![BossTodo真实演示工作台：会议、委派事项和客户提案集中查看](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/01-workspace-meeting.png)
+
+> 开发版 **3.0.0-dev.1** · **MIT 开源** · [完整演示与配图说明](docs/PRODUCT-STORY.md) · [开发验证](docs/VALIDATION.md)
+>
+> 以下为虚构数据的演示。对话图来自真实模型规划回复，产品图来自实际运行的 Electron 客户端；演示使用模拟日期，不涉及真实客户和同事。
+
+## 一小时后有会，秘书先替你留出准备时间
+
+你只说：
+
+> 一个小时以后我要开客户方案会。
+
+秘书记得你的会议习惯——提前 **10 分钟准备，3 分钟入场**。演示时间是 14:00，它给出的安排是：
+
+| 时间 | 秘书替你惦记的事 |
+| --- | --- |
+| 14:50 | 检查客户方案和参会准备，给自己留一点余量。 |
+| 14:57 | 会议即将开始，准备入场。 |
+| 15:00 | 参加客户方案会。 |
+
+![实际AI规划回复：把一小时后开会换算为15点会议、14点50分准备和14点57分入场](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/meeting-ai-dialog.png)
+
+提醒出现时，会议名称、材料和当前该做什么都在眼前。
+
+![真实会前提醒：客户方案、准备目标与操作按钮](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/06-meeting-alert.png)
+
+*10/3 分钟是本次演示账号预先确认的个人习惯。你也可以指定会前 30、15 分钟等节奏，AI 按你的习惯安排。*
+
+## 交代给同事的事，替你记着什么时候该问一句
+
+> 小王负责客户方案，明天下午五点前给我，交之前提醒我确认一下进度。
+
+谁来做、什么时候交、你什么时候跟进，放在同一件事里。这个例子中，AI 建议交付前一小时提醒你确认进度，给可能的调整留出时间。
+
+![真实跟进提醒：确认小王的交付进度，留出处理延误的余量](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/07-follow-up.png)
+
+问过了，对方还没给结果？点 **“已跟进，等结果”**，顺手记下一句，再选下次什么时候看回复。
+
+![实际等待回复界面：记录跟进情况，安排下一次提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/08-waiting-reply.png)
+
+**“我问过了”之后，还有人替你记得“什么时候再看”。** 本次演示选择 30 分钟后，回读确认原事项保留了联系记录，并排上下一次等待回复提醒。
+
+收到交付后，接着验收；需要修改，就把意见和下一次交付安排留在原任务里。事情走到哪一步，回头看得清。
+
+## 计划模式，把“这一周怎么推进”摊开看
+
+> 这周完成客户提案：我先收需求，小王做报价，小李做演示稿；两份材料齐了我审定，审定后再向客户汇报。
+
+复杂的事，难在衔接。报价和演示稿可以并行，审定要等两份材料，客户汇报又要等审定。
+
+**任务节点、负责人、提醒和先后关系，放到一张时间线上。** 你看得见整件事，也找得到现在该推进的那一步。
+
+![真实计划视图：客户提案的负责人、提醒标记、交付节点和前置依赖](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/03-project-plan.png)
+
+从一天切到一周，会议、交付和自己的工作也能放进日历一起看。
+
+![BossTodo日历：会议、交付和项目日程一起查看](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/04-calendar.png)
+
+## 后续有人惦记，眼前更能专注
+
+把当前这一件事做好。番茄专注、正计时、迷你模式和沉浸模式，陪你把注意力放回工作本身。
+
+![BossTodo番茄专注：当前专注计时界面](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/05-focus.png)
+
+## 给需要亲自把事情推进的人
+
+- **独立专业人士**：客户、材料、会面和承诺都要自己管，希望少些遗漏，少些反复翻找。
+- **商务人士**：会前准备、交付前跟进、回复后推进，让每一次约定都有后续。
+- **小团队负责人**：交代出去的工作记得跟，轮到自己判断的事看得清，关键节点提前有余量。
+
+**把精力留给判断、沟通和创造价值。把“别忘了”，交给秘书。**
+
+## 现在怎样使用
+
+完整秘书体验由 **已授权的外部 AI Agent + BossTodo 客户端 + 兼容云端/MCP 服务** 配合完成。Agent 理解交代，BossTodo 保存事项、执行提醒和记录进展。客户端本身不内置大模型，也不会自动读取微信、邮件或替你催人；回复与新承诺由你或另行授权的工具回传。
+
+当前公开仓库提供桌面端和公开同步合同。任务、子任务、联系人、日历、重复规则、提醒、进展、验收返工和专注功能已有实现；账号同步与远程 MCP 需要兼容服务。团队空间、共享清单和完整截图交办流程仍在开发范围内。
+
+[查看三组实际AI规划、九张产品截图和演示方法 →](docs/PRODUCT-STORY.md)
 
 ## 本地开发
 
-环境：Node.js 22.12 或以上、npm；Electron 原生依赖构建可能需要 Python 和对应平台 C/C++ 工具链。
+需要 Node.js 22.12+、npm；Electron 原生依赖可能需要 Python 和平台 C/C++ 工具链。
 
-```powershell
-git clone https://github.com/AlexXia007/BossTodo-desktop.git
-cd BossTodo-desktop
-npm ci
-npm run build:renderer
-npm test
-npm run dev
-```
+    git clone https://github.com/AlexXia007/BossTodo-desktop.git
+    cd BossTodo-desktop
+    npm ci
+    npm run build:renderer
+    npm test
+    npm run dev
 
-Windows 隔离开发启动：
+Windows 隔离启动：运行 pwsh -NoProfile -File scripts/start-local.ps1，使用独立开发资料目录。验证范围见 [开发验证记录](docs/VALIDATION.md)。
 
-```powershell
-pwsh -NoProfile -File scripts/start-local.ps1
-```
+## 开源与致谢
 
-此启动脚本使用 `.runtime/bosstodo-dev`，默认桌面诊断端口 `12549`、Vite 端口 `5185`，默认兼容云端地址 `http://127.0.0.1:14318`。没有兼容服务时账号登录和云端功能不可用。
+BossTodo 基于 [gusibi/MoliTodo](https://github.com/gusibi/MoliTodo) 的历史代码，感谢原作者和贡献者提供的基础。此后按 BossTodo 自己的产品方向独立开发，不检查或同步原项目的更新。GitHub fork 标记仅保留来源关系。
 
-```powershell
-npm run build:win
-# macOS 请在相应平台构建
-npm run build:mac
-```
-
-公开构建不预设私有部署的更新地址；发行者应为自己的兼容服务配置更新分发。现有安装包与本仓库导出的构建配置存在此项差异，不声称二者逐字节可复现。
-
-## 目录
-
-| 路径 | 职责 |
-| --- | --- |
-| `src/main/` | Electron 窗口、IPC、账号与更新客户端 |
-| `src/domain/` | 任务、日程和重复规则 |
-| `src/infrastructure/` | SQLite、同步与提醒调度 |
-| `src/renderer/` | Vue 界面 |
-| `src/shared/sync-contract/` | 公开同步协议与校验 |
-| `scripts/` | 本地启动、构建与基础检查 |
-| `resources/` | 应用图标 |
-
-## 上游与许可
-
-BossTodo 按自己的产品方向独立开发，不检查或同步 MoliTodo 的后续更新。GitHub fork 标记仅保留历史来源，不会自动更新代码。`bosstodo` 为默认开发分支，`main` 仅保留来源快照。详见 [来源说明](docs/UPSTREAM.md)。
-
-MIT 允许修改、分发及商用；复制或分发实质代码时必须保留原版权及许可声明。见 [LICENSE](LICENSE)、[NOTICE](NOTICE) 和 [第三方素材说明](THIRD_PARTY_NOTICES.md)。
+采用 [MIT 许可证](LICENSE)，保留原版权和许可声明。另见 [NOTICE](NOTICE)、[第三方素材说明](THIRD_PARTY_NOTICES.md) 和 [来源说明](docs/UPSTREAM.md)。
