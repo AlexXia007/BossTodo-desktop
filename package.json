@@ -17,8 +17,7 @@
     "test:reminders": "node scripts/bosstodo-reminder-scheduler-regression.js",
     "test:schedule": "node scripts/bosstodo-schedule-rules-smoke.js",
     "test:responsibility": "node scripts/bosstodo-task-responsibility-smoke.cjs",
-    "test": "npm run test:branding && npm run test:pomodoro && npm run test:reminders && npm run test:schedule",
-    "upstream:check": "node scripts/check-upstream.mjs"
+    "test": "npm run test:branding && npm run test:pomodoro && npm run test:reminders && npm run test:schedule"
   },
   "keywords": [
     "todo",

@@ -50,15 +50,11 @@ npm run build:mac
 | `src/infrastructure/` | SQLite、同步与提醒调度 |
 | `src/renderer/` | Vue 界面 |
 | `src/shared/sync-contract/` | 公开同步协议与校验 |
-| `scripts/` | 本地启动、构建、基础检查和上游跟踪 |
+| `scripts/` | 本地启动、构建与基础检查 |
 | `resources/` | 应用图标 |
 
 ## 上游与许可
 
-这是 MoliTodo 的独立衍生版本，不代表原作者维护或背书。GitHub fork 关系保留原项目历史，`main` 保留初始上游快照，`bosstodo` 是本项目开发分支。详见 [上游跟踪说明](docs/UPSTREAM.md)。
-
-```powershell
-npm run upstream:check
-```
+BossTodo 按自己的产品方向独立开发，不检查或同步 MoliTodo 的后续更新。GitHub fork 标记仅保留历史来源，不会自动更新代码。`bosstodo` 为默认开发分支，`main` 仅保留来源快照。详见 [来源说明](docs/UPSTREAM.md)。
 
 MIT 允许修改、分发及商用；复制或分发实质代码时必须保留原版权及许可声明。见 [LICENSE](LICENSE)、[NOTICE](NOTICE) 和 [第三方素材说明](THIRD_PARTY_NOTICES.md)。
