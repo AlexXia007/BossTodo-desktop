@@ -1,108 +1,137 @@
-const { BrowserWindow, screen, nativeImage, Tray, Menu, app } = require('electron');
+const { BrowserWindow, Menu, Tray, app, nativeImage, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const Store = require('electron-store');
-const { DEFAULT_CONFIG } = require('./default-config');
-
-// 菜单栏下拉面板：宽度固定，高度由渲染层测量内容后回传，避免底部留白
-const MENUBAR_PANEL_WIDTH = 320;
-const MENUBAR_PANEL_INITIAL_HEIGHT = 460;
-const MENUBAR_PANEL_MIN_HEIGHT = 240;
-const MENUBAR_PANEL_MAX_HEIGHT = 720;
-
-const FOCUS_WIDGET_WIDTH = 324;
-const FOCUS_WIDGET_HEIGHT = 192;
-
-const REMINDER_POPUP_WIDTH = 460;
-const REMINDER_POPUP_BASE_HEIGHT = 196;
-const REMINDER_POPUP_MAX_HEIGHT = 500;
 
 class WindowManager {
   constructor(appInstance = null) {
+    this.appInstance = appInstance;
+    this.taskService = null;
     this.floatingWindow = null;
-    this.taskPanelWindow = null;
-    this.menuBarPanelWindow = null;
+    this.pomodoroDisplay = 'normal';
     this.taskManagerWindow = null;
     this.settingsWindow = null;
-    this.floatingTaskWindows = new Map(); // 存储悬浮任务窗口
-    this.reminderPopupWindow = null;
-    this.focusWidgetWindow = null;
+    this.taskPanelWindow = null;
+    this.taskPanelOptions = {};
     this.tray = null;
-    this.trayContextMenu = null; // 右键弹出的原生菜单引用
-    this.appInstance = appInstance;
-    this.platform = process.platform;
-    this.taskService = null; // 将在main.js中设置
-    this.isPanelPinned = false; // 面板固定状态
-    this.menuBarPanelHiddenAt = 0; // 菜单栏面板最近一次收起时间，用于托盘点击防抖
-    this.menuBarPanelHeight = MENUBAR_PANEL_INITIAL_HEIGHT; // 最近一次由渲染层测量的面板内容高度
-
+    this.isPanelPinned = false;
+    this.pomodoroRestoreWindow = null;
+    this.devPort = process.env.VITE_DEV_PORT || '5185';
+    this.devBaseUrl = `http://127.0.0.1:${this.devPort}`;
+    this.displayMetricsHandler = null;
     this.configStore = new Store({
-      name: 'config',
-      defaults: DEFAULT_CONFIG
-    });
-
-    // 获取开发服务器端口
-    this.devPort = process.env.VITE_DEV_PORT || '5173';
-    this.devBaseUrl = `http://localhost:${this.devPort}`;
-  }
-
-  /**
-   * 统一的 BrowserWindow 创建入口：
-   * 拒绝 window.open 弹窗，且只允许导航到本应用页面，
-   * 防止被攻陷的渲染进程导航到远程内容后获得完整 preload 权限。
-   */
-  _createBrowserWindow(options) {
-    const window = new BrowserWindow(options);
-    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const allowedPrefix = process.env.NODE_ENV === 'development'
-      ? this.devBaseUrl
-      : 'file://';
-    window.webContents.on('will-navigate', (event, url) => {
-      if (typeof url !== 'string' || !url.startsWith(allowedPrefix)) {
-        event.preventDefault();
+      name: 'bosstodo-v2-config',
+      defaults: {
+        floatingIcon: { x: 100, y: 100, size: 50, opacity: 100, visible: true },
+        autoStart: false,
+        notificationSound: { enabled: true, soundFile: 'ding-126626.mp3', volume: 50 },
+        apiServer: { enabled: true, host: '127.0.0.1', port: 12549 },
+        schedule: { defaultDateReminderTime: '09:00' },
+        pomodoro: { focusMinutes: 50, shortBreakMinutes: 2, longBreakMinutes: 20, longBreakEvery: 4, autoStartNext: false, autoBreak: false }
       }
     });
-    return window;
   }
 
   async initialize() {
-    try {
-      this.applyCurrentAppIcon();
-    } catch (error) {
-      console.warn('无法应用已保存的应用图标:', error.message);
-    }
-
     this.createFloatingWindow();
-    if (this.configStore.get('focusWidget.visible')) {
-      this.createFocusWidgetWindow();
-    }
     this.createTray();
+    this.displayMetricsHandler = () => this.recoverAfterSystemResume('display-metrics-changed');
+    screen.on('display-metrics-changed', this.displayMetricsHandler);
+  }
 
-    // 延迟更新托盘菜单，确保taskService已经完全初始化
-    setTimeout(() => {
-      if (this.tray && this.taskService) {
-        console.log('延迟更新托盘菜单...');
-        this.updateTrayMenu().catch(console.error);
+  rendererFile() {
+    return path.join(__dirname, '../renderer/dist/index.html');
+  }
+
+  loadRoute(window, route = '') {
+    if (process.env.NODE_ENV === 'development') {
+      // Vite 当前以 src/renderer 作为 root，开发服务器稳定提供的是
+      // /index.html；直接请求 / 在部分 Windows 环境会返回 404。
+      return window.loadURL(`${this.devBaseUrl}/index.html#/${route}`);
+    }
+    return window.loadFile(this.rendererFile(), { hash: route });
+  }
+
+  attachLoadDiagnostics(window, name) {
+    window.webContents.on('did-fail-load', (event, code, description, validatedURL, isMainFrame) => {
+      if (!isMainFrame) return;
+      console.error(`[${name}] 页面加载失败`, {
+        code,
+        description,
+        validatedURL,
+        rendererFile: this.rendererFile()
+      });
+    });
+    window.webContents.on('did-finish-load', () => {
+      console.log(`[${name}] 页面加载完成`, {
+        url: window.webContents.getURL(),
+        rendererFile: this.rendererFile()
+      });
+    });
+    window.webContents.on('render-process-gone', (event, details) => {
+      console.error(`[${name}] 渲染进程退出`, details);
+      if (this.appInstance?.isQuitting || details.reason === 'clean-exit' || window.isDestroyed()) return;
+      // Windows 从休眠恢复时 Chromium 可能只丢渲染进程，主进程和窗口句柄仍在。
+      // 自动重载可以保留窗口位置，避免用户只能去托盘重新启动程序。
+      if (window.__bosstodoRecoveryScheduled) return;
+      window.__bosstodoRecoveryScheduled = true;
+      setTimeout(() => {
+        window.__bosstodoRecoveryScheduled = false;
+        if (!window.isDestroyed() && !this.appInstance?.isQuitting) window.reload();
+      }, 350);
+    });
+    window.webContents.on('console-message', (event, level, message, line, sourceId) => {
+      if (level >= 2) {
+        console.error(`[${name}] renderer console`, { level, message, line, sourceId });
       }
-    }, 1000);
+    });
+  }
+
+  webPreferences() {
+    return {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    };
   }
 
   createFloatingWindow() {
+    if (this.floatingWindow && !this.floatingWindow.isDestroyed()) return this.floatingWindow;
     const config = this.configStore.get('floatingIcon');
-    const { width, height } = screen.getPrimaryDisplay().workAreaSize;
-
-    const x = Math.min(Math.max(config.x, 0), width - config.size);
-    const y = Math.min(Math.max(config.y, 0), height - config.size);
-
-    this.floatingWindow = this._createBrowserWindow({
-      width: config.size,
-      height: config.size,
-      x: x,
-      y: y,
+    const size = Math.max(40, Number(config.size || 50));
+    const saved = { x: Number(config.x), y: Number(config.y) };
+    const displays = screen.getAllDisplays();
+    const savedDisplay = displays.find((display) => {
+      const area = display.workArea;
+      return Number.isFinite(saved.x) && Number.isFinite(saved.y)
+        && saved.x < area.x + area.width && saved.x + size > area.x
+        && saved.y < area.y + area.height && saved.y + size > area.y;
+    }) || screen.getPrimaryDisplay();
+    const area = savedDisplay.workArea;
+    const margin = 16;
+    const maxX = area.x + area.width - size - margin;
+    const maxY = area.y + area.height - size - margin;
+    const x = Number.isFinite(saved.x) ? Math.min(Math.max(saved.x, area.x), maxX) : maxX;
+    const y = Number.isFinite(saved.y) ? Math.min(Math.max(saved.y, area.y), maxY) : maxY;
+    // A monitor can disappear or change scaling between launches. Keep the
+    // saved position when it is usable, otherwise repair it to the primary
+    // display instead of creating an invisible entry point.
+    if (x !== saved.x || y !== saved.y) {
+      this.configStore.set('floatingIcon.x', x);
+      this.configStore.set('floatingIcon.y', y);
+    }
+    this.floatingWindow = new BrowserWindow({
+      width: size,
+      height: size,
+      x,
+      y,
       frame: false,
-      transparent: true, // 设置窗口为透明背景
-      backgroundColor: '#00000000', // 防止 macOS 原生窗口底色填充透明区域
-      hasShadow: false,
+      transparent: false,
+      // 透明小窗在部分 Windows 桌面合成路径下会丢失网页内容；
+      // 给窗口一个明确底色，确保悬浮入口在桌面层始终可见。
+      backgroundColor: '#376fe8',
+      opacity: 1,
+      hasShadow: true,
       alwaysOnTop: true,
       skipTaskbar: true,
       resizable: false,
@@ -110,868 +139,316 @@ class WindowManager {
       minimizable: false,
       maximizable: false,
       closable: false,
-      focusable: true,
       show: false,
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        enableRemoteModule: false,
-        nodeIntegration: false
-      }
+      webPreferences: this.webPreferences()
     });
-
-    // 开发环境加载开发服务器，生产环境加载构建文件
-    if (process.env.NODE_ENV === 'development') {
-      this.floatingWindow.loadURL(this.devBaseUrl).catch(error => {
-        console.error('无法加载开发服务器:', error);
-        // 尝试加载本地文件作为后备
-        const fallbackPath = path.join(__dirname, '../renderer/dist/index.html');
-        if (require('fs').existsSync(fallbackPath)) {
-          this.floatingWindow.loadFile(fallbackPath);
-        }
-      });
-    } else {
-      this.floatingWindow.loadFile(path.join(__dirname, '../renderer/dist/index.html'));
-    }
-
-    this.floatingWindow.once('ready-to-show', () => {
-      this.floatingWindow.show();
-      this.applyFloatingIconConfig();
-
-      // 开发环境下开启开发者工具用于调试
-      if (process.env.NODE_ENV === 'development') {
-        this.floatingWindow.webContents.openDevTools({ mode: 'detach' });
-      }
+    this.attachLoadDiagnostics(this.floatingWindow, 'FloatingWindow');
+    this.loadRoute(this.floatingWindow).catch(console.error);
+    this.floatingWindow.once('ready-to-show', () => this.applyFloatingIconConfig());
+    // 某些 Windows 桌面合成路径不会触发 ready-to-show，但页面已经完成加载。
+    // 这里用 did-finish-load 兜底，确保入口不会停留在“窗口存在但不可见”的状态。
+    this.floatingWindow.webContents.once('did-finish-load', () => {
+      setTimeout(() => this.applyFloatingIconConfig(), 0);
     });
-
     this.floatingWindow.on('moved', () => {
       const [x, y] = this.floatingWindow.getPosition();
       this.configStore.set('floatingIcon.x', x);
       this.configStore.set('floatingIcon.y', y);
     });
-
-    this.floatingWindow.on('closed', () => {
-      this.floatingWindow = null;
-    });
+    this.floatingWindow.on('closed', () => { this.floatingWindow = null; });
+    return this.floatingWindow;
   }
 
-  createFocusWidgetWindow() {
-    const config = this.configStore.get('focusWidget') || {};
-    if (this.focusWidgetWindow && !this.focusWidgetWindow.isDestroyed()) {
-      if (config.visible) this.focusWidgetWindow.showInactive();
-      return this.focusWidgetWindow;
-    }
-
-    const { screen } = require('electron');
-    const { workArea } = screen.getPrimaryDisplay();
-    const defaultX = workArea.x + workArea.width - FOCUS_WIDGET_WIDTH - 24;
-    const defaultY = workArea.y + 72;
-    const x = Number.isFinite(Number(config.x))
-      ? Math.min(Math.max(Number(config.x), workArea.x), workArea.x + workArea.width - FOCUS_WIDGET_WIDTH)
-      : defaultX;
-    const y = Number.isFinite(Number(config.y))
-      ? Math.min(Math.max(Number(config.y), workArea.y), workArea.y + workArea.height - FOCUS_WIDGET_HEIGHT)
-      : defaultY;
-
-    this.focusWidgetWindow = this._createBrowserWindow({
-      width: FOCUS_WIDGET_WIDTH,
-      height: FOCUS_WIDGET_HEIGHT,
-      x,
-      y,
-      frame: false,
-      transparent: true,
-      backgroundColor: '#00000000',
-      hasShadow: false,
-      alwaysOnTop: true,
-      skipTaskbar: true,
-      resizable: false,
-      movable: true,
-      minimizable: false,
-      maximizable: false,
-      closable: false,
-      focusable: true,
-      show: false,
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false
-      }
-    });
-
-    if (process.env.NODE_ENV === 'development') {
-      this.focusWidgetWindow.loadURL(`${this.devBaseUrl}/#/focus-widget`);
-    } else {
-      this.focusWidgetWindow.loadFile(path.join(__dirname, '../renderer/dist/index.html'), {
-        hash: 'focus-widget'
-      });
-    }
-
-    this.focusWidgetWindow.once('ready-to-show', () => {
-      if (this.configStore.get('focusWidget.visible')) {
-        this.focusWidgetWindow.showInactive();
-      }
-    });
-
-    this.focusWidgetWindow.on('moved', () => {
-      if (!this.focusWidgetWindow || this.focusWidgetWindow.isDestroyed()) return;
-      const [nextX, nextY] = this.focusWidgetWindow.getPosition();
-      this.configStore.set('focusWidget.x', nextX);
-      this.configStore.set('focusWidget.y', nextY);
-    });
-
-    this.focusWidgetWindow.on('closed', () => {
-      this.focusWidgetWindow = null;
-    });
-
-    return this.focusWidgetWindow;
-  }
-
-  applyFocusWidgetConfig() {
-    const config = this.configStore.get('focusWidget') || {};
-    if (!config.visible) {
-      if (this.focusWidgetWindow && !this.focusWidgetWindow.isDestroyed()) {
-        this.focusWidgetWindow.hide();
-      }
-      this.broadcastFocusWidgetVisibility(false);
-      return;
-    }
-    this.createFocusWidgetWindow();
-    this.broadcastFocusWidgetVisibility(true);
-  }
-
-  broadcastFocusWidgetVisibility(visible) {
-    [this.taskManagerWindow, this.settingsWindow, this.menuBarPanelWindow]
-      .forEach((window) => {
-        if (window && !window.isDestroyed()) {
-          window.webContents.send('focus-widget-visibility', Boolean(visible));
-        }
-      });
-  }
-
-  createTaskManagerWindow() {
+  createTaskManagerWindow(options = {}) {
+    if (this.pomodoroDisplay !== 'normal') this.appInstance?.pomodoroService?.setDisplay('normal');
+    const timeFilter = ['today', 'all'].includes(options.timeFilter) ? options.timeFilter : null;
+    const taskId = options.taskId ? String(options.taskId) : null;
+    const section = options.section === 'workbench' ? 'workbench' : 'tasks';
     if (this.taskManagerWindow && !this.taskManagerWindow.isDestroyed()) {
+      if (this.taskManagerWindow.isMinimized()) this.taskManagerWindow.restore();
+      this.taskManagerWindow.show();
       this.taskManagerWindow.focus();
-      return;
+      this.taskManagerWindow.webContents.send('task-manager-open', { timeFilter, taskId, section });
+      return this.taskManagerWindow;
     }
-
-    const currentIcon = this.getCurrentAppIcon();
-
-    this.taskManagerWindow = this._createBrowserWindow({
-      width: 1200,
-      height: 800,
-      minWidth: 1000,
-      minHeight: 600,
-      title: 'MoliTodo - 任务管理',
-      icon: currentIcon,
-      frame: false, // 禁用原生标题栏
-      titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', // macOS 保留红绿灯按钮
-      show: false,
-      // vibrancy 只在 macOS 生效。Windows/Linux 上如果仍然开 transparent，
-      // 侧边栏没有背景色就会直接透出桌面（issue #8）。
-      ...(process.platform === 'darwin'
-        ? { vibrancy: 'sidebar', transparent: true }
-        : {}),
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true
+    this.taskManagerWindow = new BrowserWindow({
+      width: 1320,
+      height: 820,
+      minWidth: 1120,
+      minHeight: 620,
+      title: 'BossTodo - 任务管理',
+      icon: this.getCurrentAppIcon(),
+      frame: false,
+      titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+      show: true,
+      transparent: false,
+      backgroundColor: '#F5F6F8',
+      webPreferences: this.webPreferences()
+    });
+    this.attachLoadDiagnostics(this.taskManagerWindow, 'TaskManagerWindow');
+    this.taskManagerWindow.webContents.on('before-input-event', (event, input) => {
+      if (input.type === 'keyDown' && input.key === 'Escape' && this.pomodoroDisplay === 'immersive') {
+        event.preventDefault();
+        this.appInstance?.pomodoroService?.setDisplay('normal');
       }
     });
-
-    if (process.env.NODE_ENV === 'development') {
-      this.taskManagerWindow.loadURL(`${this.devBaseUrl}/#/task-manager`);
-    } else {
-      this.taskManagerWindow.loadFile(path.join(__dirname, '../renderer/dist/index.html'), {
-        hash: 'task-manager'
-      });
-    }
-
-    this.taskManagerWindow.once('ready-to-show', () => {
-      this.taskManagerWindow.show();
-    });
-
+    const query = new URLSearchParams();
+    if (timeFilter) query.set('timeFilter', timeFilter);
+    if (taskId) query.set('taskId', taskId);
+    if (section === 'workbench') query.set('section', section);
+    const route = `task-manager${query.toString() ? `?${query}` : ''}`;
+    this.loadRoute(this.taskManagerWindow, route).catch((error) => console.error('[TaskManagerWindow] 页面加载失败:', error));
     this.taskManagerWindow.on('closed', () => {
       this.taskManagerWindow = null;
+      this.pomodoroRestoreWindow = null;
+      if (this.pomodoroDisplay !== 'normal') this.appInstance?.pomodoroService?.setDisplay('normal');
     });
+    return this.taskManagerWindow;
   }
 
-  createSettingsWindow() {
+  createSettingsWindow(options = {}) {
+    const tabs = new Set(['general', 'personalization', 'account', 'focus', 'data']);
+    const sections = new Set(['profile', 'security', 'sync', 'agent']);
+    const tab = tabs.has(options.tab) ? options.tab : 'general';
+    const requestedSection = options.section;
+    const section = tab === 'account' && sections.has(requestedSection) ? requestedSection : '';
+    const route = tab === 'general'
+      ? 'settings'
+      : `settings?tab=${encodeURIComponent(tab)}${section ? `&section=${encodeURIComponent(section)}` : ''}`;
     if (this.settingsWindow && !this.settingsWindow.isDestroyed()) {
+      this.settingsWindow.show();
       this.settingsWindow.focus();
-      return;
+      this.loadRoute(this.settingsWindow, route).catch(console.error);
+      return this.settingsWindow;
     }
-
-    const currentIcon = this.getCurrentAppIcon();
-
-    this.settingsWindow = this._createBrowserWindow({
+    this.settingsWindow = new BrowserWindow({
       width: 900,
       height: 650,
-      resizable: false,
-      title: '设置',
-      icon: currentIcon,
-      frame: false, // 禁用原生标题栏
-      titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', // macOS 保留红绿灯按钮
-      show: false,
-      // 同任务管理窗口：毛玻璃只在 macOS 生效
-      ...(process.platform === 'darwin'
-        ? { transparent: true, vibrancy: 'under-window' }
-        : {}),
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true
-      }
-    });
-
-    if (process.env.NODE_ENV === 'development') {
-      this.settingsWindow.loadURL(`${this.devBaseUrl}/#/settings`);
-    } else {
-      this.settingsWindow.loadFile(path.join(__dirname, '../renderer/dist/index.html'), {
-        hash: 'settings'
-      });
-    }
-
-    this.settingsWindow.once('ready-to-show', () => {
-      this.settingsWindow.show();
-    });
-
-    this.settingsWindow.on('closed', () => {
-      this.settingsWindow = null;
-    });
-  }
-
-  /**
-   * 根据悬浮图标的位置计算面板应该出现的位置和高度
-   */
-  computePanelBounds() {
-    const floatingBounds = this.floatingWindow.getBounds();
-    const { screen } = require('electron');
-    const display = screen.getDisplayNearestPoint({ x: floatingBounds.x, y: floatingBounds.y });
-    const workArea = display.workArea;
-
-    // 计算面板位置，确保不超出屏幕边界
-    let panelX = floatingBounds.x + floatingBounds.width + 10;
-    let panelY = floatingBounds.y;
-
-    // 如果右侧空间不够，显示在左侧
-    if (panelX + 320 > workArea.x + workArea.width) {
-      panelX = floatingBounds.x - 320 - 10;
-    }
-
-    // 确保不超出屏幕顶部和底部
-    const maxHeight = Math.min(480, workArea.height * 0.7);
-    if (panelY + maxHeight > workArea.y + workArea.height) {
-      panelY = workArea.y + workArea.height - maxHeight;
-    }
-
-    return { x: panelX, y: panelY, width: 320, height: Math.round(maxHeight) };
-  }
-
-  createTaskPanel() {
-    // 面板已存在时只做重新定位并显示，避免销毁窗口导致用户已输入的内容丢失
-    if (this.taskPanelWindow && !this.taskPanelWindow.isDestroyed()) {
-      const bounds = this.computePanelBounds();
-      if (!this.isPanelPinned) {
-        this.taskPanelWindow.setBounds(bounds);
-      }
-      this.taskPanelWindow.show();
-      return;
-    }
-
-    const { x: panelX, y: panelY, height: maxHeight } = this.computePanelBounds();
-
-    const currentIcon = this.getCurrentAppIcon();
-
-    this.taskPanelWindow = this._createBrowserWindow({
-      width: 320,
-      height: maxHeight,
-      x: panelX,
-      y: panelY,
-      icon: currentIcon,
+      minWidth: 760,
+      minHeight: 560,
+      title: 'BossTodo - 设置',
+      icon: this.getCurrentAppIcon(),
       frame: false,
-      transparent: true,
-      alwaysOnTop: true,
-      skipTaskbar: true,
-      resizable: false,
-      show: false,
-      vibrancy: 'sidebar', // 毛玻璃效果
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true
-      }
+      show: true,
+      backgroundColor: '#F5F6F8',
+      webPreferences: this.webPreferences()
     });
-
-    if (process.env.NODE_ENV === 'development') {
-      this.taskPanelWindow.loadURL(`${this.devBaseUrl}/#/task-panel`);
-    } else {
-      this.taskPanelWindow.loadFile(path.join(__dirname, '../renderer/dist/index.html'), {
-        hash: 'task-panel'
-      });
-    }
-
-    this.taskPanelWindow.once('ready-to-show', () => {
-      this.taskPanelWindow.show();
-    });
-
-    // 面板关闭时清理引用并重置固定状态
-    this.taskPanelWindow.on('closed', () => {
-      this.taskPanelWindow = null;
-      // 如果面板是固定状态关闭的，需要重置状态并显示悬浮图标
-      if (this.isPanelPinned) {
-        this.isPanelPinned = false;
-        const config = this.configStore.get('floatingIcon');
-        if (config.visible && this.floatingWindow && !this.floatingWindow.isDestroyed()) {
-          this.floatingWindow.show();
-        }
-      }
-    });
+    this.loadRoute(this.settingsWindow, route).catch(console.error);
+    this.settingsWindow.on('closed', () => { this.settingsWindow = null; });
+    return this.settingsWindow;
   }
 
-  /**
-   * 控制悬浮图标窗口是否穿透鼠标事件。
-   * 悬浮窗是一个方形透明窗口，但可见的图标是圆形；不做穿透的话，
-   * 圆形之外的透明区域仍然会挡住下面的应用（issue #11）。
-   * @param {boolean} ignore 为 true 时鼠标事件穿透到下层窗口
-   */
-  setFloatingIconIgnoreMouse(ignore) {
-    if (!this.floatingWindow || this.floatingWindow.isDestroyed()) {
-      return;
-    }
-
-    if (ignore) {
-      // forward 让渲染进程仍然能收到 mousemove，从而判断光标何时进入圆形区域。
-      // Linux 下不支持 forward，那里退化为不穿透（保持原有行为）。
-      if (process.platform === 'linux') {
-        this.floatingWindow.setIgnoreMouseEvents(false);
-      } else {
-        this.floatingWindow.setIgnoreMouseEvents(true, { forward: true });
-      }
-    } else {
-      this.floatingWindow.setIgnoreMouseEvents(false);
-    }
-  }
-
-  /**
-   * 隐藏任务面板。
-   * 这里刻意用 hide() 而不是 close()：面板会因为鼠标移出而频繁隐藏，
-   * 销毁窗口会把用户正在输入的内容一起丢掉（见 issue #10）。
-   */
-  hideTaskPanel() {
+  createTaskPanel(options = {}) {
+    this.taskPanelOptions = options;
+    if (options.pinned === true) this.isPanelPinned = true;
     if (this.taskPanelWindow && !this.taskPanelWindow.isDestroyed()) {
-      this.taskPanelWindow.hide();
+      this.taskPanelWindow.show();
+      this.taskPanelWindow.focus();
+      this.taskPanelWindow.webContents.send('task-panel-open-options', options);
+      return this.taskPanelWindow;
     }
-  }
-
-  toggleTaskPanel() {
-    if (this.taskPanelWindow && !this.taskPanelWindow.isDestroyed() && this.taskPanelWindow.isVisible()) {
-      this.hideTaskPanel();
-    } else {
-      this.createTaskPanel();
-    }
-  }
-
-  /**
-   * 计算菜单栏下拉面板的位置：锚定在托盘图标下方（macOS 菜单栏）或上方（Windows 任务栏）。
-   * 高度取最近一次渲染层测量的内容高度（见 resizeMenuBarPanel）。
-   */
-  computeMenuBarPanelBounds(height = this.menuBarPanelHeight) {
-    const width = MENUBAR_PANEL_WIDTH;
-
-    let trayBounds = null;
-    try {
-      trayBounds = this.tray ? this.tray.getBounds() : null;
-    } catch (error) {
-      // 部分平台/环境不支持 getBounds，走回退定位
-    }
-
-    const { screen } = require('electron');
-    const workArea = trayBounds
-      ? screen.getDisplayNearestPoint({
-        x: trayBounds.x + Math.floor(trayBounds.width / 2),
-        y: trayBounds.y + Math.floor(trayBounds.height / 2)
-      }).workArea
-      : screen.getPrimaryDisplay().workArea;
-
-    let x;
-    let y;
-    if (trayBounds && trayBounds.width > 0) {
-      x = trayBounds.x + Math.floor(trayBounds.width / 2) - Math.floor(width / 2);
-      if (trayBounds.y < workArea.y + workArea.height / 2) {
-        y = trayBounds.y + trayBounds.height + 4;
-      } else {
-        y = trayBounds.y - height - 4;
-      }
-    } else {
-      // 拿不到托盘位置时退到工作区右上角
-      x = workArea.x + workArea.width - width - 8;
-      y = workArea.y + 8;
-    }
-
-    x = Math.min(Math.max(x, workArea.x + 4), workArea.x + workArea.width - width - 4);
-    y = Math.min(Math.max(y, workArea.y + 4), workArea.y + workArea.height - height - 4);
-    return { x, y, width, height };
-  }
-
-  createMenuBarPanel() {
-    // 面板常驻（隐藏不销毁），重复打开只重新定位，保持日历浏览状态
-    if (this.menuBarPanelWindow && !this.menuBarPanelWindow.isDestroyed()) {
-      this.menuBarPanelWindow.setBounds(this.computeMenuBarPanelBounds());
-      this.menuBarPanelWindow.show();
-      this.notifyMenuBarPanelShown();
-      return;
-    }
-
-    const { x, y, width, height } = this.computeMenuBarPanelBounds();
-    const currentIcon = this.getCurrentAppIcon();
-
-    const options = {
+    const floatingBounds = this.floatingWindow?.getBounds() || { x: 100, y: 100, width: 50, height: 50 };
+    const display = screen.getDisplayNearestPoint({ x: floatingBounds.x, y: floatingBounds.y });
+    const width = Math.min(440, display.workArea.width - 24);
+    const reminderMode = options.mode === 'reminder' || options.mode === 'pomodoro-alert';
+    const preferredHeight = options.mode === 'reminder' ? 230 : reminderMode ? 500 : Math.max(520, Math.floor(display.workArea.height * 0.76));
+    const height = Math.min(reminderMode ? 500 : 680, preferredHeight, display.workArea.height - 24);
+    let x = floatingBounds.x + floatingBounds.width + 10;
+    if (x + width > display.workArea.x + display.workArea.width) x = floatingBounds.x - width - 10;
+    let y = Math.min(floatingBounds.y, display.workArea.y + display.workArea.height - height);
+    y = Math.max(y, display.workArea.y);
+    this.taskPanelWindow = new BrowserWindow({
       width,
       height,
+      minWidth: Math.floor(width * 0.8),
+      minHeight: Math.min(height, options.mode === 'reminder' ? 120 : reminderMode ? 420 : 480),
       x,
       y,
-      icon: currentIcon,
       frame: false,
-      skipTaskbar: true,
-      resizable: false,
-      movable: false,
       show: false,
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true
-      }
-    };
-    // 毛玻璃仅 macOS；其它平台窗口保持不透明，由渲染层铺背景（issue #8 同款约束）
-    if (process.platform === 'darwin') {
-      options.transparent = true;
-      options.vibrancy = 'sidebar';
-      // 默认 followWindow 时，只要 MoliTodo 不是前台应用（点托盘的真实场景），
-      // 面板就会渲染成实色甚至不可见；固定 active 保证始终是透明玻璃
-      options.visualEffectState = 'active';
-    }
-
-    this.menuBarPanelWindow = this._createBrowserWindow(options);
-
-    if (process.env.NODE_ENV === 'development') {
-      this.menuBarPanelWindow.loadURL(`${this.devBaseUrl}/#/menubar-panel`);
-    } else {
-      this.menuBarPanelWindow.loadFile(path.join(__dirname, '../renderer/dist/index.html'), {
-        hash: 'menubar-panel'
-      });
-    }
-
-    this.menuBarPanelWindow.once('ready-to-show', () => {
-      this.menuBarPanelWindow.show();
-      this.notifyMenuBarPanelShown();
-    });
-
-    // 失焦自动收起，与系统菜单栏下拉行为一致
-    this.menuBarPanelWindow.on('blur', () => {
-      this.hideMenuBarPanel();
-    });
-
-    this.menuBarPanelWindow.on('closed', () => {
-      this.menuBarPanelWindow = null;
-    });
-  }
-
-  notifyMenuBarPanelShown() {
-    if (this.menuBarPanelWindow && !this.menuBarPanelWindow.isDestroyed()) {
-      this.menuBarPanelWindow.webContents.send('menubar-panel-shown');
-    }
-  }
-
-  /**
-   * 按渲染层测量的内容高度调整面板窗口，消除底部留白。
-   * 高度变化时按同一托盘锚点重新定位（Windows 面板在任务栏上方，y 依赖高度）。
-   */
-  resizeMenuBarPanel(height) {
-    const measured = Math.round(Number(height));
-    if (!Number.isFinite(measured)) return;
-
-    const clamped = Math.min(Math.max(measured, MENUBAR_PANEL_MIN_HEIGHT), MENUBAR_PANEL_MAX_HEIGHT);
-    if (clamped === this.menuBarPanelHeight) return;
-    this.menuBarPanelHeight = clamped;
-
-    if (!this.menuBarPanelWindow || this.menuBarPanelWindow.isDestroyed()) return;
-    this.menuBarPanelWindow.setBounds(this.computeMenuBarPanelBounds(clamped));
-  }
-
-  hideMenuBarPanel() {
-    if (this.menuBarPanelWindow && !this.menuBarPanelWindow.isDestroyed()) {
-      this.menuBarPanelWindow.hide();
-      this.menuBarPanelHiddenAt = Date.now();
-    }
-  }
-
-  toggleMenuBarPanel() {
-    if (this.menuBarPanelWindow && !this.menuBarPanelWindow.isDestroyed() && this.menuBarPanelWindow.isVisible()) {
-      this.hideMenuBarPanel();
-      return;
-    }
-    // 点击托盘图标时系统可能先让面板失焦收起；刚收起的面板视为用户想关闭，不再弹回
-    if (Date.now() - this.menuBarPanelHiddenAt < 300) {
-      return;
-    }
-    this.createMenuBarPanel();
-  }
-
-  computeReminderPopupBounds(height = REMINDER_POPUP_BASE_HEIGHT) {
-    const { screen } = require('electron');
-    const workArea = screen.getPrimaryDisplay().workArea;
-    return {
-      x: workArea.x + workArea.width - REMINDER_POPUP_WIDTH - 16,
-      y: workArea.y + workArea.height - height - 16,
-      width: REMINDER_POPUP_WIDTH,
-      height
-    };
-  }
-
-  showReminderPopup(intents = []) {
-    const count = Math.max(1, intents.length);
-    const height = Math.min(
-      REMINDER_POPUP_MAX_HEIGHT,
-      REMINDER_POPUP_BASE_HEIGHT + (count - 1) * 112
-    );
-    const bounds = this.computeReminderPopupBounds(height);
-
-    if (this.reminderPopupWindow && !this.reminderPopupWindow.isDestroyed()) {
-      this.reminderPopupWindow.setBounds(bounds);
-      this.sendReminderPopupIntents(intents);
-      if (!this.reminderPopupWindow.isVisible()) {
-        this.reminderPopupWindow.showInactive();
-      }
-      return;
-    }
-
-    this.reminderPopupWindow = this._createBrowserWindow({
-      ...bounds,
-      frame: false,
-      transparent: true,
-      backgroundColor: '#00000000',
-      resizable: false,
-      movable: true,
       alwaysOnTop: true,
       skipTaskbar: true,
-      show: false,
-      hasShadow: false,
-      fullscreenable: false,
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false
-      }
+      resizable: true,
+      backgroundColor: options.mode === 'reminder' ? '#FFFFFF' : '#1D2025',
+      webPreferences: this.webPreferences()
     });
-
-    if (process.env.NODE_ENV === 'development') {
-      this.reminderPopupWindow.loadURL(`${this.devBaseUrl}/#/reminder-popup`);
-    } else {
-      this.reminderPopupWindow.loadFile(path.join(__dirname, '../renderer/dist/index.html'), {
-        hash: 'reminder-popup'
-      });
-    }
-
-    this.reminderPopupWindow.webContents.on('did-finish-load', () => {
-      this.sendReminderPopupIntents(intents);
+    const route = `task-panel?mode=${encodeURIComponent(options.mode || 'tasks')}`;
+    this.loadRoute(this.taskPanelWindow, route).catch(console.error);
+    this.taskPanelWindow.once('ready-to-show', () => {
+      this.taskPanelWindow.show();
+      this.taskPanelWindow.webContents.send('task-panel-open-options', options);
     });
-
-    this.reminderPopupWindow.once('ready-to-show', () => {
-      this.reminderPopupWindow.showInactive();
-      this.sendReminderPopupIntents(intents);
+    this.taskPanelWindow.on('blur', () => {
+      setTimeout(() => {
+        if (!this.isPanelPinned && this.taskPanelWindow && !this.taskPanelWindow.isDestroyed()) {
+          const point = screen.getCursorScreenPoint();
+          const bounds = this.taskPanelWindow.getBounds();
+          const inside = point.x >= bounds.x - 10 && point.x <= bounds.x + bounds.width + 10
+            && point.y >= bounds.y - 10 && point.y <= bounds.y + bounds.height + 10;
+          if (!inside) this.taskPanelWindow.close();
+        }
+      }, 140);
     });
-
-    this.reminderPopupWindow.on('closed', () => {
-      this.reminderPopupWindow = null;
+    this.taskPanelWindow.on('closed', () => {
+      this.taskPanelWindow = null;
+      this.taskPanelOptions = {};
+      this.isPanelPinned = false;
+      this.applyFloatingIconConfig();
     });
+    return this.taskPanelWindow;
   }
 
-  sendReminderPopupIntents(intents) {
-    if (!this.reminderPopupWindow || this.reminderPopupWindow.isDestroyed()) return;
-    if (this.reminderPopupWindow.webContents.isLoading()) {
-      this.reminderPopupWindow.webContents.once('did-finish-load', () => {
-        this.sendReminderPopupIntents(intents);
-      });
-      return;
-    }
-    this.reminderPopupWindow.webContents.send('reminder-popup-intents', intents);
+  fitReminder(requested) {
+    const win = this.taskPanelWindow;
+    if (!win || win.isDestroyed() || (requested !== null && !Number.isFinite(requested))) return;
+    const bounds = win.getBounds();
+    const work = screen.getDisplayMatching(bounds).workArea;
+    const maxHeight = Math.max(1, work.height - 16);
+    const focus = this.taskPanelOptions.mode === 'pomodoro-alert';
+    const minHeight = Math.min(maxHeight, requested !== null ? 120 : focus ? 420 : 480);
+    const natural = requested === null ? (focus ? 500 : Math.min(680, Math.max(520, work.height * 0.76)))
+      : requested + bounds.height - win.getContentBounds().height;
+    const height = Math.min(maxHeight, Math.max(minHeight, Math.ceil(natural)));
+    const [minWidth, previousMin] = win.getMinimumSize();
+    if (previousMin !== minHeight) win.setMinimumSize(minWidth, minHeight);
+    const y = Math.max(work.y, Math.min(bounds.y, work.y + work.height - height));
+    if (height !== bounds.height || y !== bounds.y) win.setBounds({ ...bounds, height, y });
   }
 
-  closeReminderPopup() {
-    if (this.reminderPopupWindow && !this.reminderPopupWindow.isDestroyed()) {
-      this.reminderPopupWindow.close();
-    }
-    this.reminderPopupWindow = null;
-  }
-
-  broadcastToolsUpdated() {
-    const windows = [
-      this.floatingWindow,
-      this.taskManagerWindow,
-      this.settingsWindow,
-      this.taskPanelWindow,
-      this.menuBarPanelWindow,
-      this.focusWidgetWindow
-    ];
-    windows.forEach((window) => {
-      if (window && !window.isDestroyed()) {
-        window.webContents.send('tools-updated');
-      }
-    });
-  }
-
-  playNotificationSound() {
-    const windows = [
-      this.floatingWindow,
-      this.taskManagerWindow,
-      this.settingsWindow,
-      this.menuBarPanelWindow
-    ];
-    windows.forEach((window) => {
-      if (window && !window.isDestroyed()) {
-        window.webContents.send('play-notification-sound');
-      }
-    });
-  }
-
-  /**
-   * 专注结束提醒：播放提示音，并让当前可见的小组件抖动。
-   * 专注小组件可见时优先抖动它；否则用悬浮图标兜底。
-   */
-  notifyFocusCompleted(state = null) {
-    const payload = {
-      completedAt: new Date().toISOString(),
-      phase: state?.active?.phase || 'break'
-    };
-    const focusWidget = this.focusWidgetWindow;
-    const target = focusWidget && !focusWidget.isDestroyed() && focusWidget.isVisible()
-      ? focusWidget
-      : this.floatingWindow;
-    if (target && !target.isDestroyed()) {
-      target.webContents.send('focus-completed', payload);
-    }
-    this.playNotificationSound();
-  }
-
-  openToolView(tool) {
-    this.createTaskManagerWindow();
-    if (!this.taskManagerWindow || this.taskManagerWindow.isDestroyed()) return;
-
-    const send = () => {
-      if (this.taskManagerWindow && !this.taskManagerWindow.isDestroyed()) {
-        this.taskManagerWindow.webContents.send('tools-open-view', tool);
-      }
-    };
-    if (this.taskManagerWindow.webContents.isLoading()) {
-      this.taskManagerWindow.webContents.once('did-finish-load', send);
-    } else {
-      send();
-    }
-    // 首次创建窗口时 Vue 可能在 did-finish-load 之后才挂载监听，补发一次。
-    setTimeout(send, 500);
-    this.taskManagerWindow.show();
-    this.taskManagerWindow.focus();
-  }
-
-  // 设置面板固定状态
-  setPanelPinned(pinned) {    this.isPanelPinned = pinned;
-    
-    if (pinned) {
-      // 固定面板时，隐藏悬浮图标
-      if (this.floatingWindow && !this.floatingWindow.isDestroyed()) {
-        this.floatingWindow.hide();
-      }
-      // 通知面板已固定
-      if (this.taskPanelWindow && !this.taskPanelWindow.isDestroyed()) {
-        this.taskPanelWindow.webContents.send('panel-pinned-changed', true);
-      }
-    } else {
-      // 取消固定时，显示悬浮图标
-      const config = this.configStore.get('floatingIcon');
-      if (config.visible && this.floatingWindow && !this.floatingWindow.isDestroyed()) {
-        this.floatingWindow.show();
-      }
-      // 通知面板取消固定
-      if (this.taskPanelWindow && !this.taskPanelWindow.isDestroyed()) {
-        this.taskPanelWindow.webContents.send('panel-pinned-changed', false);
-      }
-      // 通知悬浮图标面板取消固定
-      if (this.floatingWindow && !this.floatingWindow.isDestroyed()) {
-        this.floatingWindow.webContents.send('panel-unpinned');
-      }
-    }
-  }
-
-  // 获取面板固定状态
-  isPanelPinnedState() {
-    return this.isPanelPinned || false;
+  setPanelPinned(pinned) {
+    this.isPanelPinned = Boolean(pinned);
+    if (this.isPanelPinned) this.floatingWindow?.hide();
+    else this.applyFloatingIconConfig();
   }
 
   createTray() {
-    try {
-      const trayIconPath = this.getTrayIconPath();
-
-      // 检查图标文件是否存在
-      const fs = require('fs');
-      if (!fs.existsSync(trayIconPath)) {
-        console.warn('托盘图标文件不存在，跳过托盘创建');
-        console.warn('尝试的路径:', trayIconPath);
-        return;
-      }
-
-      const image = nativeImage.createFromPath(trayIconPath);
-
-      // 检查图像是否为空
-      if (image.isEmpty()) {
-        console.warn('托盘图标为空，跳过托盘创建');
-        return;
-      }
-
-      if (process.platform === 'darwin') {
-        image.setTemplateImage(true);
-      }
-
-      this.tray = new Tray(image);
-      this.tray.setToolTip('MoliTodo - 悬浮待办');
-
-      this.updateTrayMenu().catch(console.error);
-
-      this.tray.on('click', () => {
-        this.toggleMenuBarPanel();
-      });
-
-      // 右键保留原生菜单作为次要入口（包含退出等）。
-      // 不能 setContextMenu：macOS 上左键会被系统强制弹出该菜单，盖过自定义下拉面板
-      this.tray.on('right-click', () => {
-        if (this.trayContextMenu) {
-          this.tray.popUpContextMenu(this.trayContextMenu);
-        }
-      });
-    } catch (error) {
-      console.warn('无法创建系统托盘:', error.message);
-    }
+    const iconPath = this.resolveResource('resources/tray-icon.png');
+    if (!fs.existsSync(iconPath)) return;
+    const image = nativeImage.createFromPath(iconPath);
+    if (image.isEmpty()) return;
+    this.tray = new Tray(image.resize({ width: 16, height: 16 }));
+    this.tray.setToolTip('BossTodo');
+    this.updateTrayMenu().catch(console.error);
+    // 延迟单击菜单，给系统托盘的双击事件留出判定窗口。
+    // 直接在 click 中弹菜单会吞掉第二次点击，导致双击无法打开任务管理。
+    let clickTimer = null;
+    this.tray.on('click', () => {
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => {
+        clickTimer = null;
+        this.tray?.popUpContextMenu();
+      }, 220);
+    });
+    // 单击保留菜单；双击是明确的快捷入口，直接打开任务管理。
+    this.tray.on('double-click', () => {
+      clearTimeout(clickTimer);
+      clickTimer = null;
+      this.createTaskManagerWindow({ timeFilter: 'today' });
+    });
   }
 
   async updateTrayMenu() {
-    const floatingIconVisible = this.configStore.get('floatingIcon.visible', true);
-    const focusWidgetVisible = this.configStore.get('focusWidget.visible', false);
-
-    // 获取今日任务数量
-    let todayTaskCount = 0;
+    if (!this.tray) return;
+    let count = 0;
     try {
-      if (this.taskService) {
-        const allTasks = await this.taskService.getAllTasks();
-
-        // 计算今日任务数量（统一使用任务时间模型语义）
-        const todayTasks = allTasks.filter(task => task.isTodayTask());
-
-        // 过滤掉已完成的任务（与FloatingIcon.vue保持一致）
-        todayTaskCount = todayTasks.filter(task => task.status !== 'done').length;
-        console.log('托盘菜单更新 - 今日未完成任务数量:', todayTaskCount);
-      }
-    } catch (error) {
-      console.error('获取今日任务数量失败:', error);
-    }
-
-    // 构建菜单标签
-    const taskManagerLabel = todayTaskCount > 0 ? `任务管理 (${todayTaskCount > 99 ? '99+' : todayTaskCount})` : '任务管理';
-
-    const contextMenu = Menu.buildFromTemplate([
-      {
-        label: floatingIconVisible ? '隐藏悬浮图标' : '显示悬浮图标',
-        click: () => {
-          const newVisible = !floatingIconVisible;
-          this.configStore.set('floatingIcon.visible', newVisible);
-          this.applyFloatingIconConfig();
-          this.updateTrayMenu().catch(console.error);
-        }
-      },
-      {
-        label: focusWidgetVisible ? '隐藏专注小组件' : '显示专注小组件',
-        click: () => {
-          const newVisible = !focusWidgetVisible;
-          this.configStore.set('focusWidget.visible', newVisible);
-          this.applyFocusWidgetConfig();
-          this.updateTrayMenu().catch(console.error);
-        }
-      },
+      const snapshot = this.appInstance?.cloud?.accessState().allowed ? await this.taskService?.getSnapshot() : null;
+      count = snapshot?.counts?.today || 0;
+    } catch {}
+    const visible = this.configStore.get('floatingIcon.visible', true);
+    this.tray.setContextMenu(Menu.buildFromTemplate([
+      { label: visible ? '隐藏悬浮入口' : '显示悬浮入口', click: () => {
+        this.updateConfig('floatingIcon.visible', !visible);
+        this.updateTrayMenu().catch(console.error);
+      } },
       { type: 'separator' },
-      {
-        label: taskManagerLabel,
-        click: () => this.createTaskManagerWindow()
-      },
-      {
-        label: '设置',
-        click: () => this.createSettingsWindow()
-      },
+      { label: count ? `任务管理（今天 ${count}）` : '任务管理', click: () => this.createTaskManagerWindow({ timeFilter: 'today' }) },
+      { label: '设置', click: () => this.createSettingsWindow() },
       { type: 'separator' },
-      {
-        label: '退出 MoliTodo',
-        click: () => {
-          this.quit();
-        }
-      }
-    ]);
+      { label: '退出 BossTodo', click: () => this.quit() }
+    ]));
+  }
 
-    // 只保存菜单引用供右键手动弹出（见 createTray 中的说明），不能用 setContextMenu
-    this.trayContextMenu = contextMenu;
+  loginItemOptions() {
+    return {
+      name: 'BossTodo',
+      path: process.execPath,
+      args: process.defaultApp && !app.isPackaged
+        ? [app.getAppPath(), '--bosstodo-start-hidden']
+        : ['--bosstodo-start-hidden']
+    };
+  }
 
-    // 更新托盘工具提示显示任务数量
-    const tooltipText = todayTaskCount > 0
-      ? `MoliTodo - 悬浮待办 (今日任务: ${todayTaskCount > 99 ? '99+' : todayTaskCount})`
-      : 'MoliTodo - 悬浮待办';
-    this.tray.setToolTip(tooltipText);
-
-    // 在macOS上，尝试设置托盘标题显示数字
-    if (process.platform === 'darwin' && this.tray) {
-      if (todayTaskCount > 0) {
-        const displayCount = todayTaskCount > 99 ? '99+' : todayTaskCount.toString();
-        this.tray.setTitle(displayCount);
-        console.log('托盘标题已更新，显示数字:', displayCount);
-      } else {
-        this.tray.setTitle('');
-        console.log('清除托盘标题');
-      }
+  syncAutoStart() {
+    if (process.platform !== 'win32' || !app.isPackaged) {
+      console.log('[BossTodo] 开机启动未注册：当前不是 Windows 正式安装包');
+      return { supported: false, enabled: Boolean(this.configStore.get('autoStart')) };
     }
-
+    const enabled = Boolean(this.configStore.get('autoStart'));
+    // Remove the old Run entry before registering the same preference under the new product name.
+    app.setLoginItemSettings({ openAtLogin: false, name: 'BossTodo' });
+    app.setLoginItemSettings({ openAtLogin: enabled, ...this.loginItemOptions() });
+    return { supported: true, enabled, settings: app.getLoginItemSettings?.() };
   }
 
-  // 辅助函数：判断日期是否为今天
-  isToday(date) {
-    if (!date) return false;
-    const today = new Date();
-    const targetDate = new Date(date);
-    return today.toDateString() === targetDate.toDateString();
-  }
-
-  // 手动刷新托盘菜单（用于调试）
-  async refreshTrayMenu() {
-    if (this.tray) {
-      console.log('手动刷新托盘菜单...');
-      await this.updateTrayMenu();
-    } else {
-      console.log('托盘不存在，无法刷新');
+  recoverAfterSystemResume(reason = 'resume') {
+    if (this.appInstance?.isQuitting) return;
+    if (!this.tray) this.createTray();
+    else if (reason === 'resume' || reason === 'unlock-screen') {
+      // Explorer 重启或睡眠恢复后，旧 Tray 句柄可能还在但图标已从通知区域消失。
+      try { this.tray.destroy(); } catch {}
+      this.tray = null;
+      this.createTray();
+    }
+    if (!this.floatingWindow || this.floatingWindow.isDestroyed()) this.createFloatingWindow();
+    this.ensureFloatingWindowOnScreen();
+    const floating = this.floatingWindow;
+    if (floating && !floating.isDestroyed()) {
+      if (floating.webContents.isCrashed?.()) floating.webContents.reload();
+      setTimeout(() => this.applyFloatingIconConfig(), 0);
+    }
+    for (const window of [this.taskManagerWindow, this.settingsWindow, this.taskPanelWindow]) {
+      if (window && !window.isDestroyed() && window.webContents.isCrashed?.()) window.webContents.reload();
     }
   }
 
-  applyFloatingIconConfig() {
-    if (!this.floatingWindow || this.floatingWindow.isDestroyed()) {
-      return;
+  ensureFloatingWindowOnScreen() {
+    const window = this.floatingWindow;
+    if (!window || window.isDestroyed()) return;
+    const bounds = window.getBounds();
+    const display = screen.getDisplayMatching(bounds) || screen.getPrimaryDisplay();
+    const area = display.workArea;
+    const margin = 16;
+    const width = Math.max(40, Math.min(bounds.width, area.width - margin * 2));
+    const height = Math.max(40, Math.min(bounds.height, area.height - margin * 2));
+    const x = Math.min(Math.max(bounds.x, area.x + margin), area.x + area.width - width - margin);
+    const y = Math.min(Math.max(bounds.y, area.y + margin), area.y + area.height - height - margin);
+    if (x !== bounds.x || y !== bounds.y || width !== bounds.width || height !== bounds.height) {
+      window.setBounds({ x, y, width, height }, false);
+      this.configStore.set('floatingIcon.x', x);
+      this.configStore.set('floatingIcon.y', y);
     }
-
-    const config = this.configStore.get('floatingIcon');
-
-    this.floatingWindow.setSize(config.size, config.size);
-    this.floatingWindow.setOpacity(config.opacity / 100);
-
-    if (config.visible) {
-      this.floatingWindow.show();
-    } else {
-      this.floatingWindow.hide();
-    }
-
-    // 通知渲染进程配置更新
-    this.floatingWindow.webContents.send('config-updated', config);
   }
 
-  hasWindows() {
-    return !!(this.floatingWindow || this.taskManagerWindow || this.settingsWindow || this.focusWidgetWindow);
+  resolveResource(resource) {
+    const developmentPath = path.join(__dirname, '../../', resource);
+    if (process.env.NODE_ENV === 'development') return developmentPath;
+
+    // electron-builder keeps application files inside app.asar. Static files
+    // under the project's resources/ folder are copied into the renderer
+    // bundle, so process.resourcesPath/resources/... is not a valid packaged
+    // path. Prefer an unpacked file when one exists, then the asar bundle.
+    const unpackedPath = path.join(process.resourcesPath, resource);
+    if (fs.existsSync(unpackedPath)) return unpackedPath;
+    const bundledName = path.basename(resource);
+    const bundledPath = path.join(__dirname, '../renderer/dist', bundledName);
+    if (fs.existsSync(bundledPath)) return bundledPath;
+    return developmentPath;
+  }
+
+  getCurrentAppIcon() {
+    const candidates = ['resources/icon-3.png', 'resources/icon.png'];
+    const file = candidates.map((item) => this.resolveResource(item)).find((item) => fs.existsSync(item));
+    return file ? nativeImage.createFromPath(file) : null;
   }
 
   getConfig() {
@@ -980,396 +457,126 @@ class WindowManager {
 
   updateConfig(key, value) {
     this.configStore.set(key, value);
-
-    if (key === 'background') {
-      for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send('background-updated', value);
-      }
-    }
-
-    if (key.startsWith('floatingIcon.')) {
-      this.applyFloatingIconConfig();
-    }
-
-    if (key === 'focusWidget' || key.startsWith('focusWidget.')) {
-      this.applyFocusWidgetConfig();
-    }
-
+    if (key.startsWith('floatingIcon.')) this.applyFloatingIconConfig();
     return this.configStore.get(key);
   }
 
-  // 检测是否为首次启动
-  isFirstLaunch() {
-    return this.configStore.get('isFirstLaunch', true);
-  }
-
-  // 标记首次启动完成
-  markFirstLaunchCompleted() {
-    this.configStore.set('isFirstLaunch', false);
-  }
-
-  // 检测用户引导是否完成
-  isUserGuideCompleted() {
-    return this.configStore.get('userGuideCompleted', false);
-  }
-
-  // 标记用户引导完成
-  markUserGuideCompleted() {
-    this.configStore.set('userGuideCompleted', true);
-  }
-
-  getTrayIconPath() {
-    const iconFile = process.platform === 'darwin'
-      ? 'tray-iconTemplate.png'
-      : process.platform === 'win32'
-        ? 'tray-icon.ico'
-        : 'tray-icon.png';
-
-    if (process.env.NODE_ENV === 'development') {
-      return path.join(__dirname, '../../resources', iconFile);
+  applyFloatingIconConfig() {
+    if (!this.floatingWindow || this.floatingWindow.isDestroyed()) return;
+    if (this.pomodoroDisplay !== 'normal') return;
+    const config = this.configStore.get('floatingIcon');
+    const size = Number(config.size || 50);
+    this.floatingWindow.setMinimumSize(size, size);
+    this.floatingWindow.setMaximumSize(size, size);
+    this.floatingWindow.setSize(size, size);
+    this.floatingWindow.setBackgroundColor('#376fe8');
+    this.floatingWindow.setAlwaysOnTop(true, 'floating');
+    // 普通悬浮入口必须保持可辨识；透明度只允许作为轻微效果，不能让入口消失。
+    this.floatingWindow.setOpacity(1);
+    this.floatingWindow.setIgnoreMouseEvents(false);
+    if (config.visible && !this.isPanelPinned) {
+      this.floatingWindow.showInactive();
+      this.floatingWindow.moveTop();
     }
-
-    return path.join(process.resourcesPath, 'resources', iconFile);
+    else this.floatingWindow.hide();
   }
 
-  getResourcePath(resourcePath) {
-    const projectRootPath = path.join(__dirname, '../../', resourcePath);
+  applyPomodoroDisplay(snapshot = {}) {
+    const display = ['mini', 'immersive'].includes(snapshot.display) ? snapshot.display : 'normal';
+    if (display === this.pomodoroDisplay) return;
+    const win = this.createFloatingWindow();
+    const manager = this.taskManagerWindow;
+    const previous = this.pomodoroDisplay;
+    this.pomodoroDisplay = display;
 
-    if (process.env.NODE_ENV === 'development') {
-      return projectRootPath;
+    if (previous === 'normal' && manager) {
+      this.pomodoroRestoreWindow = {
+        visible: manager.isVisible(), maximized: manager.isMaximized(), fullscreen: manager.isFullScreen(),
+        bounds: manager.getNormalBounds()
+      };
     }
-
-    // 生产环境使用安装资源目录；测试等非打包环境回退到项目根目录
-    const resourcesPath = path.join(process.resourcesPath, resourcePath);
-    if (process.env.NODE_ENV !== 'production' && !fs.existsSync(resourcesPath) && fs.existsSync(projectRootPath)) {
-      return projectRootPath;
-    }
-
-    return resourcesPath;
-  }
-
-  getLogoFileName(logoId) {
-    const logoMap = {
-      a1: 'A1',
-      a2: 'A2',
-      a3: 'A3',
-      a4: 'A4',
-      b1: 'B1',
-      b2: 'B2',
-      b3: 'B3',
-      b4: 'B4',
-      c1: 'C1',
-      c2: 'C2',
-      c3: 'C3',
-      c4: 'C4',
-      c5: 'C5',
-      c6: 'C6',
-      c7: 'C7',
-      c8: 'C8',
-      c9: 'C9',
-      c10: 'C10',
-      c11: 'C11'
-    };
-
-    return logoMap[logoId] || logoMap.b1;
-  }
-
-  getAppIconPathForLogo(logoId) {
-    const fileName = this.getLogoFileName(logoId);
-    let resourcePath = `resources/logos/${fileName}.png`;
-
-    if (this.platform === 'darwin') {
-      resourcePath = `resources/logos/macos/${fileName}.png`;
-    } else if (this.platform === 'win32') {
-      resourcePath = `resources/logos/windows/${fileName}.ico`;
-    }
-
-    return this.getResourcePath(resourcePath);
-  }
-
-  // 获取当前应用图标（自动选择当前系统的运行时版本）
-  getCurrentAppIconPath() {
-    return this.getAppIconPathForLogo(this.configStore.get('selectedLogo', 'b1'));
-  }
-
-  // 将设置页传入的原始预览图路径映射为当前系统的运行时图标。
-  // 保留路径接口兼容性，同时避免把原始方形 PNG 直接交给 Dock/任务栏。
-  resolveRuntimeAppIconPath(iconPath) {
-    const sourcePath = String(iconPath || '');
-    const logoMatch = sourcePath.match(/[\\/]resources[\\/]logos[\\/]([abc][1-9][0-9]?)\.png$/i);
-
-    if (!logoMatch) {
-      return sourcePath;
-    }
-
-    return this.getAppIconPathForLogo(logoMatch[1].toLowerCase());
-  }
-
-  getCurrentAppIcon() {
-    const iconPath = this.getCurrentAppIconPath();
-
-    try {
-      const image = nativeImage.createFromPath(iconPath);
-      return image.isEmpty() ? null : image;
-    } catch (error) {
-      console.warn('无法加载应用图标，使用默认图标:', error);
-      return null;
-    }
-  }
-
-  applyCurrentAppIcon() {
-    return this.applyAppIcon(this.getCurrentAppIconPath());
-  }
-
-  applyAppIcon(iconPath) {
-    const runtimeIconPath = this.resolveRuntimeAppIconPath(iconPath);
-    const image = nativeImage.createFromPath(runtimeIconPath);
-    if (image.isEmpty()) {
-      throw new Error(`图标文件无法加载: ${runtimeIconPath}`);
-    }
-
-    if (this.platform === 'darwin') {
-      if (!app.dock || typeof app.dock.setIcon !== 'function') {
-        throw new Error('macOS Dock 图标 API 不可用');
+    if (previous === 'immersive' && manager && !this.pomodoroRestoreWindow?.fullscreen) {
+      const targetBounds = this.pomodoroRestoreWindow?.bounds;
+      if (targetBounds) {
+        manager.once('leave-full-screen', () => {
+          if (!manager.isDestroyed() && !manager.isFullScreen() && !manager.isMaximized()) {
+            manager.setBounds(targetBounds, false);
+          }
+        });
       }
-      app.dock.setIcon(image);
-      return image;
+      manager.setFullScreen(false);
+    }
+    if (display === 'mini') {
+      manager?.hide();
+      win.setMaximumSize(252, 68);
+      win.setMinimumSize(252, 68);
+      win.setSize(252, 68, false);
+      this.ensureFloatingWindowOnScreen();
+      win.setBackgroundColor('#f4f6f8');
+      win.setAlwaysOnTop(true, 'floating');
+      win.showInactive();
+      return;
+    }
+    if (display === 'immersive') {
+      win.hide();
+      manager?.show();
+      manager?.setFullScreen(true);
+      manager?.focus();
+      return;
     }
 
-    const windows = [
-      this.floatingWindow,
-      this.taskManagerWindow,
-      this.settingsWindow,
-      this.taskPanelWindow,
-      this.menuBarPanelWindow,
-      this.focusWidgetWindow,
-      ...this.floatingTaskWindows.values()
-    ];
-
-    windows.forEach(window => {
-      if (window && !window.isDestroyed()) {
-        window.setIcon(image);
+    const restore = this.pomodoroRestoreWindow;
+    this.pomodoroRestoreWindow = null;
+    if (manager && restore) {
+      if (restore.fullscreen) manager.setFullScreen(true);
+      else if (restore.maximized) manager.maximize();
+      else {
+        if (manager.isMaximized()) manager.unmaximize();
+        manager.setBounds(restore.bounds);
       }
-    });
-
-    return image;
-  }
-
-  // 窗口控制方法
-  minimizeWindow(windowType) {
-    const window = this.getWindowByType(windowType);
-    if (window && !window.isDestroyed()) {
-      window.minimize();
+      if (restore.visible) manager.show();
+      else manager.hide();
     }
+    this.applyFloatingIconConfig();
   }
 
-  maximizeWindow(windowType) {
-    const window = this.getWindowByType(windowType);
-    if (window && !window.isDestroyed()) {
-      if (window.isMaximized()) {
-        window.unmaximize();
-      } else {
-        window.maximize();
-      }
-    }
+  getWindowByType(type) {
+    return { taskManager: this.taskManagerWindow, settings: this.settingsWindow }[type] || null;
   }
 
-  closeWindow(windowType) {
-    const window = this.getWindowByType(windowType);
-    if (window && !window.isDestroyed()) {
-      window.close();
-    }
+  minimizeWindow(type) { this.getWindowByType(type)?.minimize(); }
+  maximizeWindow(type) {
+    const window = this.getWindowByType(type);
+    if (!window) return;
+    if (window.isMaximized()) window.unmaximize();
+    else window.maximize();
   }
-
-  isWindowMaximized(windowType) {
-    const window = this.getWindowByType(windowType);
-    return window && !window.isDestroyed() ? window.isMaximized() : false;
-  }
-
-  getWindowByType(windowType) {
-    switch (windowType) {
-      case 'taskManager':
-        return this.taskManagerWindow;
-      case 'settings':
-        return this.settingsWindow;
-      default:
-        return null;
-    }
-  }
-
-  createFloatingTask(taskId) {
-    // 如果已经存在该任务的悬浮窗口，则聚焦它
-    if (this.floatingTaskWindows.has(taskId)) {
-      const existingWindow = this.floatingTaskWindows.get(taskId);
-      if (!existingWindow.isDestroyed()) {
-        existingWindow.focus();
-        return;
-      } else {
-        this.floatingTaskWindows.delete(taskId);
-      }
-    }
-
-    const { width, height } = screen.getPrimaryDisplay().workAreaSize;
-
-    // 随机位置，避免重叠
-    const x = Math.floor(Math.random() * (width - 280)) + 20;
-    const y = Math.floor(Math.random() * (height - 200)) + 20;
-
-    const currentIcon = this.getCurrentAppIcon();
-
-    const floatingTaskWindow = this._createBrowserWindow({
-      width: 420, // 扩大窗口宽度以适配内容
-      height: 80, // 初始高度
-      maxHeight: 140, // 最大高度限制
-      minHeight: 80, // 最小高度限制
-      x: x,
-      y: y,
-      icon: currentIcon,
-      frame: false,
-      transparent: true,
-      alwaysOnTop: true,
-      skipTaskbar: true,
-      resizable: true, // 允许调整大小以适应内容
-      movable: true, // 允许移动
-      show: false,
-      vibrancy: 'sidebar', // 毛玻璃效果
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        enableRemoteModule: false,
-        nodeIntegration: false
-      }
-    });
-
-    if (process.env.NODE_ENV === 'development') {
-      floatingTaskWindow.loadURL(`${this.devBaseUrl}/#/floating-task/${taskId}`);
-      floatingTaskWindow.webContents.openDevTools({ mode: 'detach' });
-
-    } else {
-      floatingTaskWindow.loadFile(path.join(__dirname, '../renderer/dist/index.html'), {
-        hash: `floating-task/${taskId}`
-      });
-    }
-
-    floatingTaskWindow.once('ready-to-show', () => {
-      floatingTaskWindow.show();
-    });
-
-    floatingTaskWindow.on('closed', () => {
-      this.floatingTaskWindows.delete(taskId);
-    });
-
-    this.floatingTaskWindows.set(taskId, floatingTaskWindow);
-  }
-
-  closeFloatingTask(taskId) {
-    const window = this.floatingTaskWindows.get(taskId);
-    if (window && !window.isDestroyed()) {
-      window.close();
-    }
-    this.floatingTaskWindows.delete(taskId);
-  }
-
-  resizeFloatingTaskWindow(taskId, height) {
-    const window = this.floatingTaskWindows.get(taskId);
-    if (window && !window.isDestroyed()) {
-      const [width] = window.getSize();
-      const constrainedHeight = Math.min(Math.max(height, 80), 140);
-      // console.log(`调整悬浮任务窗口 ${taskId} 高度: ${height} -> ${constrainedHeight}`);
-      window.setSize(width, constrainedHeight);
-    }
-  }
+  closeWindow(type) { this.getWindowByType(type)?.close(); }
+  isWindowMaximized(type) { return Boolean(this.getWindowByType(type)?.isMaximized()); }
+  hasWindows() { return Boolean(this.floatingWindow || this.taskManagerWindow || this.settingsWindow || this.taskPanelWindow); }
 
   quit() {
-    // Clean up windows before quitting
-    if (this.menuBarPanelWindow && !this.menuBarPanelWindow.isDestroyed()) {
-      this.menuBarPanelWindow.close();
-    }
-    if (this.taskPanelWindow && !this.taskPanelWindow.isDestroyed()) {
-      this.taskPanelWindow.close();
-    }
-    if (this.taskManagerWindow && !this.taskManagerWindow.isDestroyed()) {
-      this.taskManagerWindow.close();
-    }
-    if (this.settingsWindow && !this.settingsWindow.isDestroyed()) {
-      this.settingsWindow.close();
-    }
-    if (this.reminderPopupWindow && !this.reminderPopupWindow.isDestroyed()) {
-      this.reminderPopupWindow.close();
-    }
-    if (this.focusWidgetWindow && !this.focusWidgetWindow.isDestroyed()) {
-      this.focusWidgetWindow.setClosable(true);
-      this.focusWidgetWindow.close();
-    }
-
-    // Close all floating task windows
-    this.floatingTaskWindows.forEach((window, taskId) => {
-      if (!window.isDestroyed()) {
-        window.close();
-      }
-    });
-    this.floatingTaskWindows.clear();
-
-    // Force close floating window even if closable is false
-    if (this.floatingWindow && !this.floatingWindow.isDestroyed()) {
-      this.floatingWindow.setClosable(true);
-      this.floatingWindow.close();
-    }
-
-    // Destroy tray
-    if (this.tray) {
-      this.tray.destroy();
-    }
-
-    // Use app instance if available, otherwise fallback to direct app.quit()
-    if (this.appInstance && typeof this.appInstance.quit === 'function') {
-      this.appInstance.quit();
-    } else {
-      app.quit();
-    }
+    if (this.appInstance?.quit) this.appInstance.quit();
+    else app.quit();
   }
 
-  // 清理窗口但不退出应用（用于 before-quit 事件）
   cleanup() {
-    // Clean up windows
-    if (this.menuBarPanelWindow && !this.menuBarPanelWindow.isDestroyed()) {
-      this.menuBarPanelWindow.close();
+    if (this.displayMetricsHandler) {
+      screen.removeListener('display-metrics-changed', this.displayMetricsHandler);
+      this.displayMetricsHandler = null;
     }
-    if (this.taskPanelWindow && !this.taskPanelWindow.isDestroyed()) {
-      this.taskPanelWindow.close();
+    if (this.taskManagerWindow && !this.taskManagerWindow.isDestroyed() && this.taskManagerWindow.isFullScreen()) {
+      this.taskManagerWindow.setFullScreen(false);
     }
-    if (this.taskManagerWindow && !this.taskManagerWindow.isDestroyed()) {
-      this.taskManagerWindow.close();
+    for (const window of [this.taskPanelWindow, this.taskManagerWindow, this.settingsWindow]) {
+      if (window && !window.isDestroyed()) window.close();
     }
-    if (this.settingsWindow && !this.settingsWindow.isDestroyed()) {
-      this.settingsWindow.close();
-    }
-    if (this.reminderPopupWindow && !this.reminderPopupWindow.isDestroyed()) {
-      this.reminderPopupWindow.close();
-    }
-    if (this.focusWidgetWindow && !this.focusWidgetWindow.isDestroyed()) {
-      this.focusWidgetWindow.setClosable(true);
-      this.focusWidgetWindow.close();
-    }
-
-    // Close all floating task windows
-    this.floatingTaskWindows.forEach((window, taskId) => {
-      if (!window.isDestroyed()) {
-        window.close();
-      }
-    });
-    this.floatingTaskWindows.clear();
-
-    // Force close floating window even if closable is false
     if (this.floatingWindow && !this.floatingWindow.isDestroyed()) {
       this.floatingWindow.setClosable(true);
       this.floatingWindow.close();
     }
-
-    // Destroy tray
-    if (this.tray) {
-      this.tray.destroy();
-    }
+    this.tray?.destroy();
+    this.tray = null;
   }
 }
 

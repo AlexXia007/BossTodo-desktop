@@ -1,365 +1,335 @@
-const { app, powerMonitor, BrowserWindow } = require('electron');
 const path = require('path');
+const { app, safeStorage, shell, BrowserWindow, net, powerMonitor, dialog } = require('electron');
+const { installSafeProcessLogging } = require('./safe-process-logging');
 const WindowManager = require('./window-manager');
 const IpcHandlers = require('./ipc-handlers');
-const UpdateService = require('./update-service');
 const LocalApiServer = require('./local-api-server');
-const ToolsRuntime = require('./tools-runtime');
-const { createClock } = require('./clock');
+const BossTodoRepository = require('../infrastructure/persistence/bosstodo-repository');
+const BossTodoService = require('../domain/services/bosstodo-service');
+const BossTodoReminderScheduler = require('../infrastructure/notification/bosstodo-reminder-scheduler');
+const MutationQueue = require('./mutation-queue');
+const PomodoroService = require('./pomodoro-service');
+const { ProfileManager } = require('./cloud/profile-manager');
+const SecureSessionStore = require('./cloud/secure-session-store');
+const { OidcLogin } = require('./cloud/oidc-login');
+const CloudController = require('./cloud/cloud-controller');
+const CloudReminderInbox = require('./cloud/cloud-reminder-inbox');
+const { DesktopUpdateService } = require('./desktop-update-service');
+const crypto = require('node:crypto');
 
-// E2E 测试：使用独立用户数据目录与临时数据库，绝不读写开发者或用户真实数据
-if (process.env.MOLI_E2E_USER_DATA) {
-  app.setPath('userData', process.env.MOLI_E2E_USER_DATA);
+const { resolveUserData, taskIdFromLink } = require('./product-branding');
+app.setName('BossTodo');
+app.setPath('userData', resolveUserData(app.getPath('appData'), process.env.BOSSTODO_USER_DATA_DIR));
+if (process.env.BOSSTODO_CACHE_DIR) {
+  app.setPath('cache', path.resolve(process.env.BOSSTODO_CACHE_DIR));
+}
+if (process.env.BOSSTODO_E2E_DISABLE_GPU === '1') {
+  app.commandLine.appendSwitch('disable-gpu');
+  app.commandLine.appendSwitch('disable-gpu-compositing');
+  app.disableHardwareAcceleration();
 }
 
-// 导入业务层
-const FileTaskRepository = require('../infrastructure/persistence/file-task-repository');
-const SqliteTaskRepository = require('../infrastructure/persistence/sqlite-task-repository');
-const SqliteListRepository = require('../infrastructure/persistence/sqlite-list-repository');
-const SqliteTaskStatusLogRepository = require('../infrastructure/persistence/sqlite-task-status-log-repository');
-const TaskService = require('../domain/services/task-service');
-const ListService = require('../domain/services/list-service');
-const TaskStatusLogService = require('../domain/services/task-status-log-service');
-const NotificationService = require('../infrastructure/notification/notification-service');
+installSafeProcessLogging();
 
-class MoliTodoApp {
+class BossTodoApp {
   constructor() {
-    this.windowManager = null;
-    this.ipcHandlers = null;
-    
-    // 业务服务
-    this.taskRepository = null;
-    this.listRepository = null;
+    this.repository = null;
     this.taskService = null;
-    this.listService = null;
-    this.notificationService = new NotificationService();
+    this.reminderScheduler = null;
+    this.windowManager = null;
     this.localApiServer = null;
-    this.toolsRuntime = null;
-    this.updateService = null;
-    
+    this.ipcHandlers = null;
+    this.pomodoroService = null;
+    this.mutationQueue = new MutationQueue();
     this.isQuitting = false;
+    this.profileEpoch = 0;
+    this.profileContextId = crypto.randomUUID();
+    this.activeProfileId = 'local';
+    this.cloud = null;
+    this.remindersInitialized = false;
+    this.startHidden = process.argv.includes('--bosstodo-start-hidden');
+    this.desktopRecoveryTimer = null;
+  }
+
+  createReminderScheduler() {
+    return new BossTodoReminderScheduler(this.repository, async (reminder) => {
+      this.ipcHandlers?.notifyReminder(reminder);
+    }, {
+      isBlocked: () => this.isQuitting || !this.remindersInitialized || !this.cloud?.accessState().allowed,
+      isCloudAuthoritative: () => Boolean(this.cloudReminderInbox?.isAuthoritative())
+    });
   }
 
   async initialize() {
-    try {
-      await app.whenReady();
-
-      // 设置应用为单例
-      if (!app.requestSingleInstanceLock()) {
-        app.quit();
-        return;
-      }
-
-      // 初始化数据库和服务
-      await this.initializeServices();
-
-      // 初始化窗口管理器
-      this.windowManager = new WindowManager(this);
-      // 将 TaskService 传递给 WindowManager
-      this.windowManager.taskService = this.taskService;
-      await this.windowManager.initialize();
-      
-      // 将 WindowManager 传递给 TaskService
-      this.taskService.windowManager = this.windowManager;
-
-      // 工具域运行时：花园初始化、提醒心跳、读模型与弹窗
-      if (this.taskRepository && this.taskRepository.db) {
-        try {
-          this.toolsRuntime = new ToolsRuntime({
-            db: this.taskRepository.db,
-            windowManager: this.windowManager,
-            clock: createClock()
-          });
-          await this.toolsRuntime.initialize();
-          powerMonitor.on('suspend', () => {
-            this.toolsRuntime.handleSuspend().catch((error) => {
-              console.error('休眠暂停专注失败:', error);
-            });
-          });
-          powerMonitor.on('resume', () => {
-            this.toolsRuntime.handleResume().catch((error) => {
-              console.error('唤醒恢复专注失败:', error);
-            });
-          });
-        } catch (error) {
-          console.error('工具域初始化失败，健康提醒与小院暂不可用:', error);
-          this.toolsRuntime = null;
-        }
-      }
-
-      this.localApiServer = new LocalApiServer({
-        taskService: this.taskService,
-        listService: this.listService,
-        notificationService: this.notificationService,
-        windowManager: this.windowManager
-      });
-      await this.localApiServer.initialize();
-
-      // 初始化 IPC 处理器
-      this.updateService = new UpdateService({
-        broadcast: (channel, payload) => {
-          for (const window of BrowserWindow.getAllWindows()) {
-            if (!window.isDestroyed()) {
-              window.webContents.send(channel, payload);
-            }
-          }
-        },
-        quitApp: () => this.quit()
-      });
-
-      this.ipcHandlers = new IpcHandlers({
-        taskService: this.taskService,
-        listService: this.listService,
-        notificationService: this.notificationService,
-        windowManager: this.windowManager,
-        taskStatusLogService: this.taskStatusLogService,
-        localApiServer: this.localApiServer,
-        toolsRuntime: this.toolsRuntime,
-        updateService: this.updateService
-      });
-      this.ipcHandlers.initialize();
-
-      // 恢复已持久化任务的提醒调度（旧绝对提醒保持既有恢复行为）
-      await this.ipcHandlers.restoreReminderSchedules();
-
-      // E2E 测试：暴露应用实例以便测试夹具注入任务，并直接打开任务管理窗口
-      if (process.env.MOLI_E2E_USER_DATA) {
-        global.__moliTodoApp = this;
-        this.windowManager.createTaskManagerWindow();
-      }
-
-      // 设置应用事件
-      this.setupAppEvents();
-
-      // 启动后静默检查更新（仅打包版本；开发与 E2E 不访问网络）
-      if (app.isPackaged && !process.env.MOLI_E2E_USER_DATA) {
-        setTimeout(() => {
-          this.updateService.check({ manual: false }).catch((error) => {
-            console.warn('自动检查更新失败:', error);
-          });
-        }, 15000);
-      }
-
-      console.log('MoliTodo Vue 应用已启动');
-      
-      // 应用完全启动后的初始化任务
-      setTimeout(async () => {
-        try {
-          // 检测首次启动并创建用户引导任务
-          await this.handleFirstLaunchSetup();
-
-          // 任务时间模型升级的一次性说明
-          await this.showTimeModelUpgradeNotice();
-
-          // 初始化任务状态日志
-          if (this.taskStatusLogService) {
-            console.log('开始初始化任务状态日志...');
-            const initResult = await this.taskStatusLogService.initializeExistingTasksLogs(false); // 强制重新初始化
-            
-            if (initResult.initialized > 0 || initResult.skipped > 0) {
-              console.log(`任务状态日志初始化完成: 初始化了 ${initResult.initialized} 个任务，跳过了 ${initResult.skipped} 个任务，错误 ${initResult.errors} 个`);
-            } else {
-              console.log('任务状态日志无需初始化');
-            }
-          }
-          
-          // 更新托盘菜单显示任务数量
-          if (this.windowManager && this.windowManager.tray) {
-            console.log('应用启动完成，更新托盘菜单...');
-            await this.windowManager.updateTrayMenu();
-          }
-        } catch (error) {
-          console.error('应用启动后初始化任务失败:', error);
-        }
-      }, 2000);
-    } catch (error) {
-      console.error('应用初始化失败:', error);
+    await app.whenReady();
+    if (!process.env.BOSSTODO_E2E_SKIP_SINGLE_INSTANCE && !app.requestSingleInstanceLock()) {
       app.quit();
+      return;
+    }
+
+    if (app.isPackaged) {
+      app.setAppUserModelId('com.BossTodo.app');
+      app.setAsDefaultProtocolClient('bosstodo');
+    }
+    this.profiles = new ProfileManager(app.getPath('userData'));
+    await this.profiles.initialize();
+    this.activeProfileId = this.profiles.state.activeId;
+    const dbPath = this.profiles.dbPath(this.activeProfileId);
+    this.repository = new BossTodoRepository(dbPath);
+    await this.repository.initialize();
+    // A stale registry entry must never make an unbound account workspace look
+    // like the active account. Start it as the isolated guest workspace; a
+    // real account workspace is selected only after its database is bound.
+    if (this.activeProfileId !== 'local' && !(await this.repository.sync.binding())) {
+      await this.repository.close();
+      this.profiles.state.activeId = 'local';
+      await this.profiles.save();
+      this.activeProfileId = 'local';
+      this.repository = new BossTodoRepository(this.profiles.dbPath(this.activeProfileId));
+      await this.repository.initialize();
+    }
+    this.taskService = new BossTodoService(this.repository);
+
+    this.windowManager = new WindowManager(this);
+    this.windowManager.taskService = this.taskService;
+    await this.windowManager.initialize();
+    // 开机自启只打开悬浮入口和托盘，不抢占老板当前桌面；用户双击入口即可打开任务管理。
+    if (!this.startHidden) this.windowManager.createTaskManagerWindow({ timeFilter: 'all' });
+    this.windowManager.syncAutoStart?.();
+
+    this.reminderScheduler = this.createReminderScheduler();
+
+    const broadcastChanged = async () => {
+      this.ipcHandlers?.broadcast('bosstodo:changed');
+      this.cloud?.changed();
+      await this.windowManager.updateTrayMenu().catch(() => {});
+    };
+    this.localApiServer = new LocalApiServer({ windowManager: this.windowManager });
+    await this.localApiServer.initialize();
+
+    this.pomodoroService = new PomodoroService({
+      windowManager: this.windowManager,
+      broadcast: (channel, payload) => {
+        if (channel === 'bosstodo:pomodoro-alert') this.ipcHandlers?.notifyPomodoroAlert(payload);
+        else this.ipcHandlers?.broadcast(channel, payload);
+      }
+    });
+    this.cloud = new CloudController({
+      profiles: this.profiles,
+      vault: new SecureSessionStore(path.join(app.getPath('userData'), 'secure-sessions'), safeStorage),
+      login: new OidcLogin({
+        openExternal: (url) => shell.openExternal(url),
+        // 开发环境允许本机 Docker 云服务使用 HTTP；正式构建仍只接受 HTTPS。
+        allowLoopback: process.env.BOSSTODO_ALLOW_LOOPBACK_CLOUD === '1'
+          || process.env.NODE_ENV === 'development'
+      }),
+      getRepository: () => this.repository,
+      switchWorkspace: (profileId) => this.switchWorkspace(profileId),
+      runExclusive: (operation) => this.mutationQueue.run(operation),
+      onIdentityChanged: () => this.invalidateProfileContext(),
+      onState: (state) => {
+        this.ipcHandlers?.broadcast('bosstodo:cloud-state', state)
+        if (state?.phase === 'synced') this.cloud?.syncPersonalization?.().catch(() => {})
+        const previousFeed = this.updaterService?.feedUrl?.href
+        this.updaterService?.refreshFeed().then((enabled) => {
+          if (enabled && previousFeed !== this.updaterService.feedUrl?.href) void this.updaterService.checkNow()
+        }).catch(() => {})
+      },
+      onChanged: async () => {
+        await this.refreshAfterSync();
+        await broadcastChanged();
+      },
+      onReminderPolicyChanged: () => this.refreshReminderPolicy(),
+      getNetworkOnline: () => net.isOnline(),
+      getClientTelemetry: () => this.windowManager.getConfig().updateTelemetryEnabled
+        ? { version: app.getVersion(), platform: process.platform, arch: process.arch }
+        : null,
+      defaultServerUrl: process.env.BOSSTODO_CLOUD_ORIGIN || (process.env.NODE_ENV === 'development' ? 'http://127.0.0.1:14318' : '')
+    });
+    this.updaterService = new DesktopUpdateService({
+      app, dialog,
+      onState: (state) => this.ipcHandlers?.broadcast('bosstodo:update-state', state),
+      getCloudBaseUrl: () => {
+        const activeId = this.profiles.state.activeId
+        return activeId === 'local'
+          ? this.cloud?.defaultServerUrl || ''
+          : this.profiles.state.profiles[activeId]?.serverUrl || this.cloud?.defaultServerUrl || ''
+      },
+      getTelemetry: () => Boolean(this.windowManager.getConfig().updateTelemetryEnabled),
+      getSyncState: () => this.cloud?.engine?.state || {}
+    });
+    this.ipcHandlers = new IpcHandlers({
+      service: this.taskService,
+      repository: this.repository,
+      reminderScheduler: this.reminderScheduler,
+      windowManager: this.windowManager,
+      localApiServer: this.localApiServer,
+      pomodoroService: this.pomodoroService,
+      cloud: this.cloud,
+      updaterService: this.updaterService,
+      getProfileEpoch: () => this.profileEpoch,
+      runMutation: (operation) => this.mutationQueue.run(operation)
+    });
+    this.ipcHandlers.initialize();
+    this.pomodoroService.broadcast = (channel, payload) => this.ipcHandlers.broadcast(channel, payload);
+    void this.updaterService.start();
+    await this.cloud.initialize();
+    this.activeProfileId = this.profiles.state.activeId;
+    this.cloudReminderInbox = new CloudReminderInbox({cloud:this.cloud,getRepository:()=>this.repository,
+      scheduler:this.reminderScheduler,runExclusive:operation=>this.mutationQueue.run(operation)});
+    this.setupNetworkEvents();
+    this.setupAppEvents();
+    await this.cloudReminderInbox.start();
+    this.remindersInitialized = true;
+    await this.reminderScheduler.refresh();
+    await this.reminderScheduler.restoreFired({ cloud: true });
+    console.log(`[BossTodo] V2 启动完成，数据库: ${dbPath}`);
+  }
+
+  async switchWorkspace(profileId) {
+    if (profileId === this.profiles.state.activeId && this.repository?.db) return;
+    await this.cloudReminderInbox?.stop();
+    this.cloudReminderInbox = null;
+    this.reminderScheduler?.clear();
+    await this.mutationQueue.tail;
+    await this.repository?.close();
+
+    this.profiles.state.activeId = profileId;
+    await this.profiles.save();
+    const nextRepository = new BossTodoRepository(this.profiles.dbPath(profileId));
+    await nextRepository.initialize();
+    this.repository = nextRepository;
+    this.taskService = new BossTodoService(nextRepository);
+    this.windowManager.taskService = this.taskService;
+    this.reminderScheduler = this.createReminderScheduler();
+    this.ipcHandlers?.replaceWorkspace({
+      service: this.taskService,
+      repository: this.repository,
+      reminderScheduler: this.reminderScheduler
+    });
+    this.cloudReminderInbox = new CloudReminderInbox({
+      cloud: this.cloud,
+      getRepository: () => this.repository,
+      scheduler: this.reminderScheduler,
+      runExclusive: (operation) => this.mutationQueue.run(operation)
+    });
+    this.cloudReminderInbox.start();
+    this.activeProfileId = profileId;
+    this.invalidateProfileContext();
+  }
+
+  invalidateProfileContext() {
+    this.profileEpoch++;
+    this.profileContextId = crypto.randomUUID();
+    this.activeProfileId = this.profiles.state.activeId;
+    this.cloudReminderInbox?.resetAuthority();
+    // Recreate renderer contexts instead of letting stale dialogs adopt a new identity.
+    this.windowManager.taskPanelWindow?.destroy();
+    this.windowManager.taskPanelOptions = {};
+    for (const window of [this.windowManager.taskManagerWindow, this.windowManager.floatingWindow]) {
+      if (window && !window.isDestroyed()) window.webContents.reload();
+    }
+    this.windowManager.updateTrayMenu?.().catch(() => {});
+  }
+
+  async refreshAfterSync() {
+    // Existing fired reminders are restored only on startup/profile activation, not every pull.
+    await this.reminderScheduler.refresh();
+    await this.cloud?.syncPersonalization?.().catch(() => {});
+  }
+
+  async refreshReminderPolicy() {
+    await this.reminderScheduler.refresh();
+    const state = await this.reminderScheduler.presentationState();
+    this.ipcHandlers?.broadcast('bosstodo:reminder-policy-changed', state);
+    if (!state.allowed && state.reason !== 'cloud_delivery' && this.windowManager.taskPanelOptions?.mode === 'reminder') {
+      this.windowManager.taskPanelWindow?.destroy();
+      this.windowManager.taskPanelOptions = {};
     }
   }
 
-  async initializeServices() {
-    try {
-      // 这里可以根据配置选择不同的存储方式
-      this.taskRepository = new SqliteTaskRepository();
-      await this.taskRepository.initialize();
-      
-      // 初始化清单仓储（使用相同的数据库连接）
-      this.listRepository = new SqliteListRepository(this.taskRepository.db);
-      
-      // 初始化任务状态日志仓储（使用相同的数据库连接）
-      this.taskStatusLogRepository = new SqliteTaskStatusLogRepository(this.taskRepository.db);
-      
-      // 初始化任务状态日志服务
-      this.taskStatusLogService = new TaskStatusLogService(this.taskStatusLogRepository, this.taskRepository);
-      
-      // 初始化服务（注入状态日志服务）
-      this.taskService = new TaskService(this.taskRepository, null, this.taskStatusLogService);
-      this.listService = new ListService(this.listRepository, this.taskRepository);
-      
-      console.log('业务服务初始化完成 - 使用 SQLite');
-    } catch (error) {
-      console.error('SQLite 初始化失败，回退到文件存储:', error);
-      console.error('错误详情:', error.stack);
-      
-      try {
-        // 回退到文件存储
-        this.taskRepository = new FileTaskRepository();
-        await this.taskRepository.initialize();
-        
-        // 文件存储模式下的服务初始化
-        this.taskService = new TaskService(this.taskRepository);
-        this.listService = null; // 文件存储暂不支持清单
-        this.taskStatusLogService = null; // 文件存储暂不支持状态日志
-        
-        console.log('业务服务初始化完成 - 使用文件存储（功能受限：不支持清单和状态日志）');
-        console.warn('注意：当前使用文件存储模式，部分功能可能不可用');
-      } catch (fallbackError) {
-        console.error('文件存储初始化也失败:', fallbackError);
-        console.error('文件存储错误详情:', fallbackError.stack);
-        throw new Error(`数据存储初始化失败: SQLite错误(${error.message}) 和 文件存储错误(${fallbackError.message})`);
-      }
-    }
+  setupNetworkEvents() {
+    this.networkOnlineHandler = () => this.cloud?.setNetworkOnline(true);
+    this.networkOfflineHandler = () => this.cloud?.setNetworkOnline(false);
+    net.on?.('online', this.networkOnlineHandler);
+    net.on?.('offline', this.networkOfflineHandler);
+    this.cloud?.setNetworkOnline(net.isOnline());
   }
 
   setupAppEvents() {
-    // 处理所有窗口关闭事件
     app.on('window-all-closed', (event) => {
-      // 在 macOS 上，除非用户明确退出，否则应用应该保持运行
-      if (process.platform === 'darwin' && !this.isQuitting) {
-        event.preventDefault();
-      } else if (!this.isQuitting) {
-        // 在其他平台上，如果不是主动退出，也阻止默认行为
-        event.preventDefault();
-      }
-      // 如果是主动退出（isQuitting = true），则允许应用正常退出
+      if (!this.isQuitting) event.preventDefault();
     });
-
-    // 处理应用即将退出事件（Cmd+Q, Alt+F4 等）
-    app.on('before-quit', (event) => {
-      // 无条件执行且幂等：无论从哪条路径退出（菜单/托盘/系统），
-      // 定时器、通知调度与本地服务都必须被清理一次且仅一次
-      this._performCleanup();
-    });
-
-    // 处理应用激活事件（macOS dock 点击等）
     app.on('activate', () => {
-      if (!this.windowManager.hasWindows()) {
-        this.windowManager.createFloatingWindow();
-      }
+      if (!this.windowManager.hasWindows()) this.windowManager.createFloatingWindow();
     });
-
-    // 处理第二个实例启动（单例模式）
-    app.on('second-instance', () => {
-      // 如果有任务管理窗口，聚焦它
+    const openTaskLink = value => {
+      const taskId = taskIdFromLink(value);
+      if (taskId) this.windowManager.createTaskManagerWindow({ timeFilter: 'all', taskId });
+    };
+    app.on('open-url', (event, url) => { event.preventDefault(); openTaskLink(url); });
+    process.argv.forEach(openTaskLink);
+    app.on('second-instance', (_event, argv) => {
+      const link = argv.find(value => taskIdFromLink(value));
+      if (link) { openTaskLink(link); return; }
       if (this.windowManager.taskManagerWindow && !this.windowManager.taskManagerWindow.isDestroyed()) {
+        this.windowManager.taskManagerWindow.show();
         this.windowManager.taskManagerWindow.focus();
       } else {
-        // 否则显示悬浮图标
-        if (this.windowManager.floatingWindow && !this.windowManager.floatingWindow.isDestroyed()) {
-          this.windowManager.floatingWindow.show();
-        }
+        this.windowManager.createTaskManagerWindow();
       }
+    });
+    this.powerResumeHandler = () => this.scheduleDesktopRecovery('resume');
+    this.powerUnlockHandler = () => this.scheduleDesktopRecovery('unlock-screen');
+    powerMonitor.on?.('resume', this.powerResumeHandler);
+    powerMonitor.on?.('unlock-screen', this.powerUnlockHandler);
+    app.on('before-quit', (event) => {
+      if (this.shutdownComplete) return;
+      event.preventDefault();
+      if (this.isShuttingDown) return;
+      this.isShuttingDown = true;
+      this.isQuitting = true;
+      this.reminderScheduler?.clear();
+      this.updaterService?.dispose();
+      (async () => {
+        clearTimeout(this.desktopRecoveryTimer);
+        powerMonitor.removeListener?.('resume', this.powerResumeHandler);
+        powerMonitor.removeListener?.('unlock-screen', this.powerUnlockHandler);
+        await this.cloudReminderInbox?.stop();
+        net.removeListener?.('online', this.networkOnlineHandler);
+        net.removeListener?.('offline', this.networkOfflineHandler);
+        await this.cloud?.dispose();
+        await this.localApiServer?.dispose();
+        await this.mutationQueue.tail;
+        await this.repository?.close();
+        this.windowManager?.cleanup();
+      })().catch(() => {}).finally(() => {
+        this.shutdownComplete = true;
+        app.quit();
+      });
     });
   }
 
-  /**
-   * 处理首次启动设置
-   * 检测是否为首次启动，如果是则创建用户引导任务
-   */
-  async handleFirstLaunchSetup() {
-    try {
-      // E2E 测试使用干净数据库，不注入引导任务
-      if (process.env.MOLI_E2E_USER_DATA) {
-        this.windowManager.markFirstLaunchCompleted();
-        return;
-      }
-
-      // 检测是否为首次启动
-      if (!this.windowManager.isFirstLaunch()) {
-        console.log('[FirstLaunch] 非首次启动，跳过用户引导任务创建');
-        return;
-      }
-
-      console.log('[FirstLaunch] 检测到首次启动，开始创建用户引导任务');
-
-      // 确保有默认清单存在
-       if (this.listService) {
-         await this.listService.getAllLists();
-       }
-
-      // 创建用户引导任务（无论默认清单是否有任务）
-      const guideTasks = await this.taskService.createUserGuideTasks(0);
-      console.log('[FirstLaunch] 用户引导任务创建完成，共创建', guideTasks.length, '个任务');
-
-      // 标记首次启动完成
-      this.windowManager.markFirstLaunchCompleted();
-
-    } catch (error) {
-      console.error('[FirstLaunch] 首次启动设置失败:', error);
-      // 即使失败也要标记首次启动完成，避免重复尝试
-      this.windowManager.markFirstLaunchCompleted();
-    }
+  scheduleDesktopRecovery(reason) {
+    if (this.isQuitting) return;
+    clearTimeout(this.desktopRecoveryTimer);
+    this.desktopRecoveryTimer = setTimeout(() => {
+      this.desktopRecoveryTimer = null;
+      this.windowManager?.recoverAfterSystemResume?.(reason);
+    }, 700);
   }
 
-  /**
-   * 任务时间模型升级的一次性提示：
-   * 旧版本中仅有提醒的任务会自动占据日历日期，升级后不再如此。
-   * 提醒本身不受影响；老用户存在这类任务时提示一次。
-   */
-  async showTimeModelUpgradeNotice() {
-    try {
-      if (!this.windowManager || !this.windowManager.configStore) return;
-      if (this.windowManager.configStore.get('timeModelUpgradeNoticeShown', false)) return;
-      // 新用户没有旧展示习惯，无需提示
-      if (this.windowManager.isFirstLaunch()) return;
-
-      this.windowManager.configStore.set('timeModelUpgradeNoticeShown', true);
-
-      const tasks = await this.taskService.getAllTasks();
-      const affected = tasks.filter((task) => {
-        if (!task.reminderTime || task.status === 'done') return false;
-        return !task.scheduledStartAt && !task.dueDate;
-      });
-      if (!affected.length) return;
-
-      const { Notification } = require('electron');
-      if (!Notification.isSupported()) return;
-      const notice = new Notification({
-        title: '任务时间模型已升级',
-        body: `你有 ${affected.length} 个仅设置提醒的任务：提醒仍然有效，但不再自动显示在日历日期上。可在编辑任务时补充"安排"或"截止"。`
-      });
-      notice.show();
-    } catch (error) {
-      console.error('时间模型升级提示失败:', error);
-    }
-  }
-
-  // 添加方法供 WindowManager 调用来退出应用
   quit() {
     this.isQuitting = true;
     app.quit();
   }
-
-  _performCleanup() {
-    if (this._cleanedUp) return;
-    this._cleanedUp = true;
-    this.isQuitting = true;
-    this.notificationService.clearAllSchedules();
-    if (this.toolsRuntime) {
-      this.toolsRuntime.dispose();
-    }
-    if (this.localApiServer) {
-      this.localApiServer.dispose().catch(console.error);
-    }
-
-    // 清理所有窗口但不重复调用 app.quit()
-    if (this.windowManager) {
-      this.windowManager.cleanup();
-    }
-  }
 }
 
-// 创建应用实例并初始化
-const moliTodoApp = new MoliTodoApp();
-moliTodoApp.initialize().catch(console.error);
+if (require.main === module || process.type === 'browser') {
+  new BossTodoApp().initialize().catch((error) => {
+    console.error('[BossTodo] 启动失败:', error);
+    app.quit();
+  });
+}
+
+module.exports = BossTodoApp;

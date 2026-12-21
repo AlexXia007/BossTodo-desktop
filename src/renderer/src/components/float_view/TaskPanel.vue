@@ -1,1083 +1,340 @@
 <template>
-  <div class="task-panel-container" @mouseenter="handlePanelMouseEnter" @mouseleave="handlePanelMouseLeave">
-    <!-- 面板头部 - 固定时可拖动 -->
-    <div class="task-panel-header" :class="{ 'draggable': isPinned }" @mousedown="handleHeaderMouseDown">
-      <!-- 分类下拉 -->
-      <DropdownMenu v-model:open="showDropdown" align="start" content-class="w-44">
-        <template #trigger>
-          <Button variant="ghost" size="sm" class="task-panel-dropdown-trigger"
-            :aria-label="$t('floatView.selectCategory')">
-            <component :is="getCategoryIcon(selectedCategory)" class="category-icon h-icon-sm w-icon-sm" />
-            <span class="category-label">{{ getCategoryLabel(selectedCategory) }}</span>
-            <span class="task-panel-count">{{ taskCount }}</span>
-            <ChevronDown class="dropdown-arrow h-icon-sm w-icon-sm" :class="{ open: showDropdown }" aria-hidden="true" />
-          </Button>
-        </template>
-        <div class="task-panel-dropdown-menu">
-          <DropdownMenuItem v-for="category in categoryOptions" :key="category.value" class="dropdown-item"
-            role="menuitemradio" :aria-checked="selectedCategory === category.value" :selected="selectedCategory === category.value"
-            @select="selectCategory(category.value)">
-            <component :is="category.icon" class="dropdown-item-icon" />
-            <span>{{ category.label }}</span>
-            <span class="dropdown-item-count">{{ getCategoryCount(category.value) }}</span>
-          </DropdownMenuItem>
-        </div>
-      </DropdownMenu>
-
-      <span v-if="pendingReminders.length" class="task-panel-reminder-count text-xs text-muted-foreground">
-        {{ $t('floatView.pendingReminders', { count: pendingReminders.length }) }}
-      </span>
-
-      <!-- 清单过滤下拉 -->
-      <DropdownMenu v-model:open="showListDropdown" align="end" content-class="w-40">
-        <template #trigger>
-          <Button variant="ghost" size="sm" class="task-panel-list-trigger"
-            :aria-label="$t('floatView.allLists')">
-            <ListIcon v-if="selectedListId !== null" :name="selectedListIconName" class="h-icon-sm w-icon-sm"
-              :style="getListColorStyle(selectedListColor)" />
-            <Layers v-else class="h-icon-sm w-icon-sm" :style="getListColorStyle(selectedListColor)"
-              aria-hidden="true" />
-            <ChevronDown class="dropdown-arrow h-icon-sm w-icon-sm" :class="{ open: showListDropdown }" aria-hidden="true" />
-          </Button>
-        </template>
-        <div class="task-panel-dropdown-menu list-dropdown-menu">
-          <DropdownMenuItem class="dropdown-item" role="menuitemradio" :aria-checked="selectedListId === null" :selected="selectedListId === null" @select="selectList(null)">
-            <Layers class="h-icon-sm w-icon-sm dropdown-item-icon dropdown-item-icon-muted" aria-hidden="true" />
-            <span>{{ $t('floatView.allLists') }}</span>
-            <span class="dropdown-item-count">{{ getAllListsTaskCount() }}</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem v-for="list in sortedLists" :key="list.id" class="dropdown-item"
-            role="menuitemradio" :aria-checked="selectedListId === list.id" :selected="selectedListId === list.id" @select="selectList(list.id)">
-            <ListIcon :name="list.icon" class="h-icon-sm w-icon-sm dropdown-item-icon"
-              :style="getListColorStyle(list.color)" />
-            <span>{{ list.name }}</span>
-            <span class="dropdown-item-count">{{ getListTaskCount(list.id) }}</span>
-          </DropdownMenuItem>
-        </div>
-      </DropdownMenu>
-
-      <!-- 固定按钮 -->
-      <IconButton size="icon-sm" class="task-panel-pin-btn" :aria-pressed="isPinned" :variant="isPinned ? 'secondary' : 'ghost'" @click.stop="togglePin"
-        :label="isPinned ? $t('floatView.unpinPanel') : $t('floatView.pinPanel')">
-        <Pin class="h-icon-sm w-icon-sm" aria-hidden="true" />
-      </IconButton>
-    </div>
-
-    <!-- 快速添加（Things Quick Entry 式：支持「明天下午3点」自然语言解析，chip 预览） -->
-    <div class="task-panel-quick-add">
-      <div class="task-panel-input-wrapper">
-        <input v-model="newTaskContent" type="text" class="task-panel-input" :aria-label="$t('floatView.addNewTask')" :placeholder="$t('floatView.addNewTask')"
-          maxlength="200" @keypress.enter="addTask" ref="quickAddInput"
-          @focus="handleInputFocus" @blur="handleInputBlur"
-          @compositionstart="handleCompositionStart" @compositionend="handleCompositionEnd">
-        <IconButton size="icon-sm" class="task-panel-add-btn" :variant="newTaskContent.trim() ? 'default' : 'ghost'" @click="addTask"
-          :label="$t('floatView.addTask')">
-          <Plus class="h-icon-sm w-icon-sm" aria-hidden="true" />
-        </IconButton>
+  <div class="quick-panel" :class="{ 'task-reminder': reminder && !pomodoroAlert }">
+    <header ref="panelHeader" class="panel-drag">
+      <div><Bell v-if="reminder && !pomodoroAlert" class="reminder-icon" :size="16" /><span v-else class="mark">{{ pomodoroAlert ? '钟' : '秘' }}</span><strong>{{ pomodoroAlert ? '专注提醒' : (copy?.label || '提醒中心') }}</strong>
+        <time v-if="reminder && !pomodoroAlert" :datetime="reminder.remindAt">{{ reminderTiming(reminder) }}</time>
       </div>
-      <div class="quick-entry-chip-row">
-        <Button variant="secondary" size="sm" v-if="parsedDateChip" class="quick-entry-chip" @click="suppressParsedDate"
-          :aria-label="$t('floatView.removeDateChip')">
-          <CalendarDays class="h-3 w-3" aria-hidden="true" />
-          <span>{{ parsedDateChip }}</span>
-          <X class="h-2.5 w-2.5 quick-entry-chip-remove" aria-hidden="true" />
-        </Button>
+      <div class="header-actions">
+        <span v-if="reminder && remainingCount" class="queue-count">另 {{ remainingCount }} 条</span>
+        <button title="固定窗口" :class="{ active: pinned }" @click="togglePin"><Pin :size="15" /></button>
+        <button title="关闭" @click="hidePanel"><X :size="17" /></button>
       </div>
-    </div>
+    </header>
 
-    <!-- 任务列表 -->
-    <div class="task-panel-list-container">
-      <template v-if="tasks.length > 0">
-        <section v-for="section in taskSections" :key="section.key" class="task-panel-section">
-          <div v-if="section.label" class="task-panel-section-header">
-            <span>{{ section.label }}</span>
-            <span class="section-count">{{ section.tasks.length }}</span>
-          </div>
-          <div class="task-panel-list">
-            <ContextMenu v-for="task in section.tasks" :key="task.id"
-              @update:open="(open) => { showContextMenu = open; if (open) selectedTask = task }">
-            <template #trigger>
-            <div tabindex="0" :aria-label="task.content" :class="[
-              'task-panel-card',
-              `status-${task.status || (task.completed ? 'done' : 'todo')}`,
-              {
-                'overtime': (task.status || (task.completed ? 'done' : 'todo')) === 'doing' && task.reminderTime && isReminderOverdue(task.reminderTime)
-              }
-            ]" :data-task-id="task.id" :data-status="task.status || (task.completed ? 'done' : 'todo')"
-              @keydown.enter.self="handleTitleDblclick(task)">
-
-              <!-- 主行：状态指示 + 内容 + 悬浮动作 -->
-              <div class="task-card-main">
-                <!-- 状态指示（纯展示，不可点击；动作在右侧 hover 按钮） -->
-                <span v-if="!isTrashView" class="task-status-indicator">
-                  <TaskStatusCircle :status="statusOf(task)" />
-                </span>
-
-                <!-- 任务内容文本：单击展开添加步骤，双击编辑内容 -->
-                <div class="task-card-text-wrapper">
-                  <div v-if="!isEditing(task.id)" class="task-card-text"
-                    :class="{ 'completed': statusOf(task) === 'done' }"
-                    @click="handleTitleClick(task)" @dblclick="handleTitleDblclick(task)"
-                    :title="$t('floatView.clickToAddStepDblclickToEdit')">
-                    {{ task.content }}
-                  </div>
-                  <input v-else v-model="editingContent" class="task-card-edit-input" :aria-label="$t('common.edit')"
-                    @keydown.enter="saveTaskEdit(task.id)" @keydown.esc="cancelTaskEdit" @blur="saveTaskEdit(task.id)"
-                    ref="editInput" />
-                </div>
-
-                <!-- 悬浮动作按钮：图标即点击后的动作（开始/暂停/继续/完成/重做） -->
-                <div v-if="!isTrashView" class="task-card-actions">
-                  <IconButton variant="ghost" size="icon-sm" v-if="statusOf(task) === 'todo'" class="task-action-btn" @click="startTaskAction(task.id)"
-                    :label="$t('floatView.startTask')">
-                    <Play class="h-3.5 w-3.5" aria-hidden="true" />
-                  </IconButton>
-                  <IconButton variant="ghost" size="icon-sm" v-else-if="statusOf(task) === 'doing'" class="task-action-btn"
-                    @click="pauseTask(task.id)" :label="$t('floatView.pauseTask')">
-                    <Pause class="h-3.5 w-3.5" aria-hidden="true" />
-                  </IconButton>
-                  <IconButton variant="ghost" size="icon-sm" v-else-if="statusOf(task) === 'paused'" class="task-action-btn"
-                    @click="startTaskAction(task.id)" :label="$t('floatView.resumeTask')">
-                    <Play class="h-3.5 w-3.5" aria-hidden="true" />
-                  </IconButton>
-                  <IconButton variant="ghost" size="icon-sm" v-if="statusOf(task) !== 'done'" class="task-action-btn"
-                    @click="completeTaskAction(task.id)" :label="$t('floatView.completeTask')">
-                    <CircleCheck class="h-3.5 w-3.5" aria-hidden="true" />
-                  </IconButton>
-                  <IconButton variant="ghost" size="icon-sm" v-if="statusOf(task) === 'done'" class="task-action-btn"
-                    @click="redoTaskAction(task.id)" :label="$t('floatView.redoTask')">
-                    <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
-                  </IconButton>
-                </div>
-                <!-- 垃圾桶视图：恢复 / 彻底删除 -->
-                <div v-else class="task-card-actions">
-                  <IconButton variant="ghost" size="icon-sm" class="task-action-btn restore" @click="restoreTaskFromTrash(task.id)"
-                    :label="$t('floatView.restore')">
-                    <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
-                  </IconButton>
-                  <IconButton variant="ghost" size="icon-sm" class="task-action-btn delete" @click="requestPurge(task)" :label="$t('floatView.purge')">
-                    <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
-                  </IconButton>
-                </div>
-              </div>
-
-              <!-- 元信息行（占满宽度） -->
-              <div class="task-card-meta">
-                <!-- 安排/截止 chip（点击弹 When 气泡，Things 式就地改期） -->
-                <TaskWhenBubble v-if="statusOf(task) !== 'done' && !isTrashView" :task="task" align="start"
-                  @open-change="(value) => trackWhenOpen(task.id, value)" @updated="loadTasks" />
-
-                <!-- 提醒：小闹钟图标 + 悬浮说明；点击弹 When 式气泡（预设/自定义/清除） -->
-                <TaskReminderBubble v-if="statusOf(task) !== 'done' && !isTrashView" :task="task" align="start"
-                  @open-change="(value) => trackReminderOpen(task.id, value)" @updated="loadTasks" />
-
-                <!-- 进行中状态标签 -->
-                <div v-if="statusOf(task) === 'doing'" class="task-meta-tag doing">
-                  <CirclePlay class="h-icon-sm w-icon-sm" aria-hidden="true" />
-                  <span>{{ formatDurationCompact(getTaskTotalDuration(task)) }}</span>
-                </div>
-
-                <!-- 子任务指示器 -->
-                <div v-if="task.metadata?.steps?.length > 0" class="task-meta-tag subtasks">
-                  <ListChecks class="h-icon-sm w-icon-sm" aria-hidden="true" />
-                  <span>{{task.metadata.steps.filter(s => s.status === 'done').length}}/{{ task.metadata.steps.length
-                  }}</span>
-                </div>
-              </div>
-
-              <!-- 子任务列表 -->
-              <div v-if="getIncompleteSteps(task).length > 0" class="task-card-subtasks">
-                <div v-for="step in getIncompleteSteps(task)" :key="step.id" class="subtask-item">
-                  <Checkbox :id="`panel-step-${task.id}-${step.id}`" class="subtask-checkbox"
-                    :label="step.content" :model-value="step.status === 'done'"
-                    @update:model-value="toggleStepStatus(task.id, step)" />
-                  <span class="subtask-text">{{ step.content }}</span>
-                </div>
-              </div>
-
-              <!-- 面板内添加步骤：hover 只出现「+ 步骤」入口，点击才展开输入框 -->
-              <div v-if="statusOf(task) !== 'done' && !isTrashView && (stepAddTaskId === task.id || (stepDrafts[task.id] || '').length > 0)"
-                class="task-add-step">
-                <Plus class="h-3 w-3" aria-hidden="true" />
-                <input v-model="stepDrafts[task.id]" :data-step-input="task.id" class="task-add-step-input"
-                  :aria-label="$t('tasks.addStep')" :placeholder="$t('tasks.addStep')" maxlength="200"
-                  @keypress.enter="addStep(task)" @keydown.esc="closeStepAdd(task)" @blur="closeStepAdd(task, true)"
-                  @click.stop>
-              </div>
+    <main v-if="pomodoroAlert" class="reminder-body pomodoro-alert-body">
+      <div class="pomodoro-alert-icon"><TimerReset :size="24" /></div>
+      <span class="alert-kicker">{{ pomodoroAlert.type === 'breakStarted' ? '专注阶段完成' : '休息阶段结束' }}</span>
+      <h1>{{ pomodoroAlert.title }}</h1>
+      <p>{{ pomodoroAlert.message }}</p>
+      <div class="pomodoro-alert-actions">
+        <button v-if="pomodoroAlert.type === 'breakStarted'" class="primary-action" type="button" @click="startBreak">{{ pomodoroAlert.kind === 'longBreak' ? '开始长休息' : '开始短休息' }}</button>
+        <button v-else class="primary-action" type="button" @click="startFocus">开始下一个番茄</button>
+        <button class="secondary-action" type="button" @click="dismissPomodoroAlert">稍后处理</button>
+      </div>
+    </main>
+    <main v-else-if="reminder" ref="reminderBody" class="reminder-body">
+      <div ref="reminderContent" class="reminder-content">
+        <div class="task-heading">
+          <h1 class="reminder-title">{{ reminder.title }}</h1>
+          <button v-if="reminder.taskId" class="matter-context" type="button" @click="openTask(reminder.taskId)">查看任务<ExternalLink :size="13" /></button>
+        </div>
+        <ReminderReceipt v-if="receipt" :text="receipt" />
+        <ReminderFollowupForm
+          v-else-if="step"
+          :step="step"
+          :action="action"
+          :draft="draft"
+          :reminder="reminder"
+          :busy="busy"
+          :error="error"
+          @update:draft="updateDraft"
+          @submit="submit"
+          @cancel="cancel"
+        />
+        <SecretaryReminderCard v-else :reminder="reminder" :copy="copy" :disabled="busy" @action="choose">
+          <section v-if="reminder.isLocked" class="prerequisite-notice">
+            <div class="notice-heading"><LockKeyhole :size="15" /><strong>前置事项尚未完成</strong></div>
+            <p>先完成下面的事项，当前事项会自动解锁。</p>
+            <div class="blocking-actions">
+              <button v-for="blocking in reminder.blockingTasks" :key="blocking.id" type="button" @click="openTask(blocking.id)">
+                <span>去处理：{{ blocking.title }}</span><ExternalLink :size="13" />
+              </button>
+              <button v-if="!reminder.blockingTasks?.length" type="button" @click="openTask(reminder.taskId)">
+                <span>查看前置事项</span><ExternalLink :size="13" />
+              </button>
             </div>
-            </template>
-            <ContextMenuItem class="context-menu-item" @select="createFloatingTask">
-              <Star class="h-icon-sm w-icon-sm" aria-hidden="true" />{{ $t('floatView.createFloatingTask') }}
-            </ContextMenuItem>
-            <ContextMenuItem variant="destructive" class="context-menu-item" @select="deleteTaskFromMenu">
-              <Trash2 class="h-icon-sm w-icon-sm" aria-hidden="true" />{{ $t('floatView.deleteTask') }}
-            </ContextMenuItem>
-            </ContextMenu>
-          </div>
-        </section>
-      </template>
-
-      <!-- 空状态 -->
-      <div v-else class="task-panel-empty">
-        <div class="empty-icon">
-          <Inbox class="h-12 w-12" aria-hidden="true" />
-        </div>
-        <template v-if="isTrashView">
-          <h3 class="empty-title">{{ $t('floatView.trash') }}</h3>
-          <p class="empty-text">{{ $t('floatView.trashEmpty') }}</p>
-        </template>
-        <template v-else>
-          <h3 class="empty-title">{{ $t('floatView.excellent') }}</h3>
-          <p class="empty-text">{{ $t('floatView.allTasksCompleted') }}</p>
-        </template>
+          </section>
+          <p v-if="error" class="action-error">{{ error }}</p>
+        </SecretaryReminderCard>
       </div>
-    </div>
+    </main>
 
-    <!-- 垃圾桶：彻底删除确认（不可恢复，统一 AlertDialog） -->
-    <AlertDialog :open="purgeConfirm.open" :title="$t('floatView.purgeTitle')"
-      :description="$t('floatView.purgeConfirm', { content: purgeConfirm.target ? purgeConfirm.target.content : '' })"
-      :confirm-label="$t('floatView.purge')" :cancel-label="$t('floatView.cancel')" confirm-variant="destructive"
-      :loading="purgeConfirm.loading" @update:open="(value) => { if (!value) closePurgeConfirm() }"
-      @confirm="confirmPurge" />
-
-    <!-- 面板底部 -->
-    <div class="task-panel-footer">
-      <Button variant="ghost" size="sm" class="footer-stats" @click="openTaskManager">{{ footerStats }}</Button>
-      <IconButton variant="ghost" size="icon-sm" class="footer-link" :label="$t('app.title')" @click="openTaskManager">→</IconButton>
-    </div>
-
-
+    <main v-else class="workbench-body">
+      <div class="workbench-head"><div><h1>现在要做</h1><p>{{ quickActions.length }} 件需要您出手 · 新事项请在 Codex 中交代</p></div><button @click="openWorkbench">查看今日行动</button></div>
+      <div class="quick-list">
+        <button v-for="task in quickActions.slice(0, 8)" :key="task.id" class="quick-row" @click="openTask(task.id)">
+          <span class="status-dot" :data-status="task.status" />
+          <div><strong>{{ task.title }}</strong><small>{{ quickActionLabel(task) }} · {{ task.needsCodexAttention ? '待重新安排' : (task.nextAction || task.expectedResult || task.rootTitle) }}</small></div>
+          <span>{{ formatTime(task.nextReminderAt || task.dueAt) }}</span>
+          <ChevronRight :size="15" />
+        </button>
+        <div v-if="!quickActions.length" class="empty"><CheckCircle2 :size="28" /><strong>现在没有要您出手的事</strong><span>新事项请在 Codex 对话中交代，这里负责提醒和处理。</span></div>
+      </div>
+    </main>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
-import { CalendarDays, CalendarRange, ChevronDown, CircleCheck, CirclePause, CirclePlay, Inbox, List, ListChecks, Pin, Star, Layers, Pause, Play, Plus, RotateCcw, Trash2, X } from '@lucide/vue'
-import { useTaskStore } from '@/store/taskStore'
-import { storeToRefs } from 'pinia'
-import { useI18n } from 'vue-i18n'
-import { parseQuickEntry } from '@/utils/quick-entry-parse'
-import { isTaskInbox } from '@/utils/task-time-rules'
-import { isReminderOverdue } from '@/utils/task-utils'
-import { dayLabel, formatTimeHM } from '@/utils/when-labels'
-import ListIcon from '../ui/ListIcon.vue'
-import AlertDialog from '../ui/alert-dialog/AlertDialog.vue'
-import DropdownMenu from '../ui/dropdown-menu/DropdownMenu.vue'
-import DropdownMenuItem from '../ui/dropdown-menu/DropdownMenuItem.vue'
-import ContextMenu from '../ui/context-menu/ContextMenu.vue'
-import ContextMenuItem from '../ui/context-menu/ContextMenuItem.vue'
-import Button from '../ui/button/Button.vue'
-import IconButton from '../ui/button/IconButton.vue'
-import Checkbox from '../ui/checkbox/Checkbox.vue'
-import TaskStatusCircle from '../task/TaskStatusCircle.vue'
-import TaskWhenBubble from '../task/TaskWhenBubble.vue'
-import TaskReminderBubble from '../task/TaskReminderBubble.vue'
-import { usePendingReminders } from '@/composables/usePendingReminders'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { Bell, CheckCircle2, ChevronRight, ExternalLink, LockKeyhole, Pin, TimerReset, X } from 'lucide-vue-next'
+import { useBossStore } from '@/store/bossStore'
+import { groupWorkbench, workbenchTypeMeta } from '@/utils/workbench-presenter'
+import { detailDraftForTask } from '@/utils/detail-content'
+import { reminderCopy, reminderTiming } from './reminder-presenter'
+import { useSecretaryReminderFlow } from '@/composables/useSecretaryReminderFlow'
+import ReminderFollowupForm from './ReminderFollowupForm.vue'
+import ReminderReceipt from './ReminderReceipt.vue'
+import SecretaryReminderCard from './SecretaryReminderCard.vue'
 
-const taskStore = useTaskStore()
-const { pendingReminders } = usePendingReminders()
-const { customReminderOptions } = storeToRefs(taskStore)
-const { t: $t, locale } = useI18n()
+const api = window.bosstodo
+const store = useBossStore()
+const reminderQueue = ref([])
+const pomodoroAlert = ref(null)
+const reminder = computed(() => reminderQueue.value[0] || null)
+const copy = computed(() => reminder.value && reminderCopy(reminder.value))
+const remainingCount = computed(() => Math.max(0, reminderQueue.value.length - 1))
+const pinned = shallowRef(false)
+const quickActions = computed(() => groupWorkbench(store.workbench).now)
+const reminderBody = ref(null)
+const reminderContent = ref(null)
+const panelHeader = ref(null)
+const pendingReminderIds = new Set()
+const deliveryAllowed = shallowRef(false)
+const subscriptions = []
 
-// 响应式数据
-const tasks = ref([])
-const newTaskContent = ref('')
-const currentEditingTask = ref(null)
-const editingContent = ref('')
-const completedTasksCount = ref(0)
-const isPinned = ref(false)
-const isDragging = ref(false)
-const dragStartPos = ref({ x: 0, y: 0 })
-
-// 输入状态：用于抑制打字过程中的自动隐藏（issue #10）
-const isInputFocused = ref(false)
-const isComposing = ref(false)
-const isMouseOverPanel = ref(false)
-
-// 下拉选择器相关（开合由 ui Popover 管理）
-const showDropdown = ref(false)
-const selectedCategory = ref('today')
-
-// 清单下拉选择器相关
-const showListDropdown = ref(false)
-const selectedListId = ref(null)
-
-// 快速录入日期 chip：手动移除后，再次输入前不再应用解析结果
-const parsedDateSuppressed = ref(false)
-
-// When 气泡（行上就地改期）：开合状态由共享组件自管，面板只跟踪用于抑制自动隐藏
-const whenMenuTaskId = ref(null)
-
-// 提醒气泡（与 When 气泡同一交互模式）
-const reminderMenuTaskId = ref(null)
-
-const trackWhenOpen = (taskId, open) => {
-  if (open) {
-    whenMenuTaskId.value = taskId
-  } else if (whenMenuTaskId.value === taskId) {
-    whenMenuTaskId.value = null
-  }
-}
-
-const trackReminderOpen = (taskId, open) => {
-  if (open) {
-    reminderMenuTaskId.value = taskId
-  } else if (reminderMenuTaskId.value === taskId) {
-    reminderMenuTaskId.value = null
-  }
-}
-
-// 垃圾桶视图 + 彻底删除确认
-const isTrashView = computed(() => selectedCategory.value === 'trash')
-const purgeConfirm = reactive({ open: false, target: null, loading: false })
-
-// 面板内添加步骤的草稿（按任务 id 存放）
-const stepDrafts = reactive({})
-
-// 点击展开「添加步骤」输入框的任务 id（null = 全部收起）
-const stepAddTaskId = ref(null)
-
-// 单击/双击区分：单击延时展开「添加步骤」，双击取消单击定时器进入标题编辑
-let titleClickTimer = null
-
-const handleTitleClick = (task) => {
-  if (statusOf(task) === 'done' || isTrashView.value) return
-  clearTimeout(titleClickTimer)
-  titleClickTimer = setTimeout(() => openStepAdd(task), 280)
-}
-
-const handleTitleDblclick = (task) => {
-  clearTimeout(titleClickTimer)
-  if (isTrashView.value) return
-  startEditTask(task.id)
-}
-
-const openStepAdd = (task) => {
-  stepAddTaskId.value = task.id
-  nextTick(() => {
-    const input = document.querySelector(`[data-step-input="${CSS.escape(String(task.id))}"]`)
-    input?.focus()
-  })
-}
-
-// 收起输入框：keepDraft 时（失焦且有内容）保留草稿下次继续；否则清空
-const closeStepAdd = (task, keepDraft = false) => {
-  if (keepDraft && (stepDrafts[task.id] || '').trim()) return
-  if (stepAddTaskId.value === task.id) stepAddTaskId.value = null
-  if (!keepDraft) stepDrafts[task.id] = ''
-}
-
-// 右键菜单相关
-const showContextMenu = ref(false)
-const selectedTask = ref(null)
-
-// 分类选项配置
-const categoryOptions = computed(() => [
-  { value: 'today', label: $t('categories.today'), icon: CalendarDays },
-  { value: 'planned', label: $t('categories.planned'), icon: CalendarRange },
-  { value: 'doing', label: $t('categories.doing'), icon: CirclePlay },
-  { value: 'paused', label: $t('categories.paused'), icon: CirclePause },
-  { value: 'all', label: $t('categories.all'), icon: List },
-  { value: 'inbox', label: $t('categories.inbox'), icon: Inbox },
-  { value: 'completed', label: $t('categories.completed'), icon: CircleCheck },
-  { value: 'trash', label: $t('floatView.trash'), icon: Trash2 }
-])
-
-// 引用
-const quickAddInput = ref(null)
-const editInput = ref(null)
-
-// 计算属性
-const taskCount = computed(() => tasks.value.length)
-
-// 快速录入解析：日期 chip 预览
-const parsedEntry = computed(() => parseQuickEntry(newTaskContent.value))
-
-const parsedDateChip = computed(() => {
-  if (!parsedEntry.value.date || parsedDateSuppressed.value) return ''
-  return formatParsedDate(parsedEntry.value.date, parsedEntry.value.hasTime)
+const {
+  step, action, draft, busy, error, receipt,
+  choose, updateDraft, submit, cancel, flush
+} = useSecretaryReminderFlow({
+  api,
+  reminder,
+  onAdvance: advanceReminder,
+  onOpenTask: openTask
 })
 
-watch(newTaskContent, () => {
-  parsedDateSuppressed.value = false
-})
-
-const suppressParsedDate = () => {
-  parsedDateSuppressed.value = true
-}
-
-// 行状态简写
-const statusOf = (task) => task.status || (task.completed ? 'done' : 'todo')
-
-// chip 上的日期文案：日期词 + 非零点时刻（dayLabel/formatTimeHM 来自共享工具 when-labels）
-const formatParsedDate = (date, hasTime) => {
-  let label = dayLabel(date, $t, locale.value)
-  if (hasTime) label += formatTimeHM(date)
-  return label
-}
-
-// 任务行 When chip 内容由共享组件 TaskWhenBubble 计算（安排优先，其次截止（逾期红），否则未安排占位）
-
-// 面板内添加步骤
-const addStep = async (task) => {
-  const content = (stepDrafts[task.id] || '').trim()
-  if (!content) return
-  try {
-    await taskStore.addTaskStep(task.id, content)
-    stepDrafts[task.id] = ''
-    await loadTasks()
-  } catch (error) {
-    console.error('添加步骤失败:', error)
-  }
-}
-
-// 悬浮窗「今天」= 已安排今天的任务 + 未安排的收件箱任务。
-// 快速添加默认不设置日期，若只按主窗口的 isTaskToday 规则过滤，
-// 新建任务会落进收件箱而在当前视图里不可见（创建即找不到）。
-// 这里只放宽悬浮窗的展示：未安排任务以独立分组跟在「今天」之后。
-const taskSections = computed(() => {
-  if (selectedCategory.value !== 'today') {
-    return [{ key: 'list', label: '', tasks: tasks.value }]
-  }
-  const todays = tasks.value.filter(task => !isTaskInbox(task))
-  const unscheduled = tasks.value.filter(task => isTaskInbox(task))
-  const sections = []
-  if (todays.length > 0) sections.push({ key: 'today', label: $t('categories.today'), tasks: todays })
-  if (unscheduled.length > 0) sections.push({ key: 'unscheduled', label: $t('floatView.unscheduledSection'), tasks: unscheduled })
-  return sections
-})
-
-const footerStats = computed(() => {
-  if (isTrashView.value) {
-    return $t('floatView.trashStats', { count: taskCount.value })
-  }
-  const totalCount = taskCount.value + completedTasksCount.value
-  if (totalCount === 0) {
-    return $t('floatView.noTasks')
-  }
-  return $t('floatView.taskStats', { total: totalCount, completed: completedTasksCount.value })
-})
-
-// 方法
-const loadTasks = async () => {
-  try {
-    // 确保任务数据和清单数据已加载
-    await taskStore.getAllTasks()
-    await taskStore.getAllLists()
-    // 垃圾桶计数与视图需要已删除任务列表
-    await taskStore.loadDeletedTasks()
-
-    // 使用选中的清单过滤任务
-    const listId = selectedListId.value
-
-    if (selectedCategory.value === 'trash') {
-      // 垃圾桶视图：仅展示软删除任务（IPC 已按删除时间倒序）
-      tasks.value = [...taskStore.deletedTasks]
-      completedTasksCount.value = 0
-      return
-    }
-
-    // 对于 completed 分类，显示已完成任务；其他分类不显示已完成任务
-    const includeCompleted = selectedCategory.value === 'completed'
-
-    if (selectedCategory.value === 'today') {
-      // 悬浮窗今天视图：合并未安排任务（见 taskSections 说明）
-      const todays = taskStore.getSortedTasks('today', listId, includeCompleted)
-      const unscheduled = taskStore.getSortedTasks('inbox', listId, null)
-      tasks.value = [...todays, ...unscheduled]
-    } else {
-      tasks.value = taskStore.getSortedTasks(selectedCategory.value, listId, includeCompleted)
-    }
-
-    // 获取已完成任务的计数
-    const stats = taskStore.getCategoryStats(selectedCategory.value, listId)
-    completedTasksCount.value = stats.completed
-  } catch (error) {
-    console.error('加载任务失败:', error)
-  }
-}
-
-const addTask = async () => {
-  const parsed = parsedEntry.value
-  const applyParsed = Boolean(parsed.date) && !parsedDateSuppressed.value
-  const content = applyParsed ? parsed.content : newTaskContent.value.trim()
-  if (!content) return
-
-  try {
-    // 构建任务数据：解析出日期时写入安排时间；选中清单时新任务归入该清单
-    const taskData = { content }
-    if (applyParsed) {
-      taskData.scheduledStartAt = parsed.date.toISOString()
-    }
-    if (selectedListId.value !== null) {
-      taskData.listId = selectedListId.value
-    }
-
-    await taskStore.createTask(taskData)
-    newTaskContent.value = ''
-    parsedDateSuppressed.value = false
-
-    // 重新加载任务列表以显示新添加的任务
-    await loadTasks()
-
-    if (quickAddInput.value) {
-      quickAddInput.value.focus()
-    }
-  } catch (error) {
-    console.error('添加任务失败:', error)
-  }
-}
-
-// 状态动作：图标即动作（开始/暂停/继续/完成/重做），状态圆圈只做展示
-const startTaskAction = async (taskId) => {
-  try {
-    await taskStore.startTask(taskId)
-    await loadTasks()
-    startUpdateTimer()
-  } catch (error) {
-    console.error('开始任务失败:', error)
-  }
-}
-
-const completeTaskAction = async (taskId) => {
-  try {
-    await taskStore.completeTask(taskId)
-    await loadTasks()
-    startUpdateTimer()
-  } catch (error) {
-    console.error('完成任务失败:', error)
-  }
-}
-
-const redoTaskAction = async (taskId) => {
-  try {
-    await taskStore.updateTask(taskId, { status: 'todo' })
-    await loadTasks()
-    startUpdateTimer()
-  } catch (error) {
-    console.error('重做任务失败:', error)
-  }
-}
-
-const deleteTask = async (taskId) => {
-  try {
-    await taskStore.deleteTask(taskId)
-    await loadTasks()
-  } catch (error) {
-    console.error('删除任务失败:', error)
-  }
-}
-
-const pauseTask = async (taskId) => {
-  try {
-    await taskStore.pauseTask(taskId)
-    await loadTasks()
-    // 重新启动定时器以调整更新频率
-    startUpdateTimer()
-  } catch (error) {
-    console.error('暂停任务失败:', error)
-  }
-}
-
-const isEditing = (taskId) => {
-  return currentEditingTask.value === taskId
-}
-
-const startEditTask = (taskId) => {
-  if (isTrashView.value) return
-  const task = tasks.value.find(t => t.id === taskId)
-  if (!task) return
-
-  currentEditingTask.value = taskId
-  editingContent.value = task.content
-
-  nextTick(() => {
-    if (editInput.value && editInput.value[0]) {
-      editInput.value[0].focus()
-      editInput.value[0].select()
-    }
-  })
-}
-
-const saveTaskEdit = async (taskId) => {
-  const newContent = editingContent.value.trim()
-  if (!newContent) {
-    cancelTaskEdit()
+watch(reminderContent, (content, previous, onCleanup) => {
+  if (!api.windows.fitReminder) return
+  if (!content) {
+    if (previous) void api.windows.fitReminder(null)
     return
   }
-
-  try {
-    await taskStore.updateTask(taskId, { content: newContent })
-    currentEditingTask.value = null
-    editingContent.value = ''
-    await loadTasks()
-  } catch (error) {
-    console.error('更新任务失败:', error)
-    cancelTaskEdit()
-  }
-}
-
-const cancelTaskEdit = () => {
-  currentEditingTask.value = null
-  editingContent.value = ''
-}
-
-// 垃圾桶动作
-const restoreTaskFromTrash = async (taskId) => {
-  try {
-    await taskStore.restoreTask(taskId)
-    await loadTasks()
-  } catch (error) {
-    console.error('恢复任务失败:', error)
-  }
-}
-
-const requestPurge = (task) => {
-  purgeConfirm.target = task
-  purgeConfirm.open = true
-}
-
-const closePurgeConfirm = () => {
-  purgeConfirm.open = false
-  purgeConfirm.target = null
-  purgeConfirm.loading = false
-}
-
-const confirmPurge = async () => {
-  if (!purgeConfirm.target || purgeConfirm.loading) return
-  purgeConfirm.loading = true
-  try {
-    await taskStore.purgeTask(purgeConfirm.target.id)
-    await loadTasks()
-    closePurgeConfirm()
-  } catch (error) {
-    console.error('彻底删除失败:', error)
-    purgeConfirm.loading = false
-  }
-}
-
-// 右键菜单删除（软删除，无确认：可在垃圾桶恢复）
-const deleteTaskFromMenu = async () => {
-  if (!selectedTask.value) return
-  try {
-    await taskStore.deleteTask(selectedTask.value.id)
-    hideContextMenu()
-    await loadTasks()
-  } catch (error) {
-    console.error('删除任务失败:', error)
-  }
-}
-
-const getTaskTotalDuration = (task) => {
-  let totalDuration = task.totalDuration || 0
-
-  // 如果任务正在进行中，加上当前进行时长
-  if (task.status === 'doing' && task.startedAt) {
-    const currentDuration = Date.now() - new Date(task.startedAt).getTime()
-    totalDuration += currentDuration
-  }
-
-  return totalDuration
-}
-
-const formatDurationCompact = (milliseconds) => {
-  if (!milliseconds || milliseconds < 1000) {
-    return '0s'
-  }
-
-  const totalSeconds = Math.floor(milliseconds / 1000)
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  const seconds = totalSeconds % 60
-
-  // 如果超过一小时，显示小时和分钟
-  if (hours > 0) {
-    return `${hours}h${minutes}m`
-  }
-  // 如果超过一分钟但不到一小时，显示分钟和秒
-  else if (minutes > 0) {
-    return `${minutes}m${seconds}s`
-  }
-  // 如果不到一分钟，只显示秒
-  else {
-    return `${seconds}s`
-  }
-}
-
-// 获取任务的未完成步骤
-const getIncompleteSteps = (task) => {
-  const steps = task.metadata?.steps || []
-  return steps.filter(step => step.status !== 'done')
-}
-
-// 切换步骤状态
-const toggleStepStatus = async (taskId, step) => {
-  try {
-    await taskStore.toggleTaskStepStatus(taskId, step.id)
-    await loadTasks()
-  } catch (error) {
-    console.error('切换步骤状态失败:', error)
-  }
-}
-
-// 分类选择
-const selectCategory = (category) => {
-  selectedCategory.value = category
-  showDropdown.value = false
-  loadTasks()
-}
-
-const getCategoryLabel = (category) => {
-  const option = categoryOptions.value.find(opt => opt.value === category)
-  return option ? option.label : $t('categories.unknown')
-}
-
-const getCategoryIcon = (category) => {
-  const option = categoryOptions.value.find(opt => opt.value === category)
-  return option ? option.icon : CalendarDays
-}
-
-// 悬浮窗分类计数：与 taskSections 的展示口径一致（今天含未安排分组）
-const countForCategory = (category, listId) => {
-  if (category === 'trash') {
-    return taskStore.deletedTasks.length
-  }
-  const stats = taskStore.getCategoryStats(category, listId)
-  if (category === 'completed') {
-    return stats.completed
-  }
-  let count = stats.total - stats.completed
-  if (category === 'today') {
-    count += taskStore.getCategoryStats('inbox', listId).incomplete
-  }
-  return count
-}
-
-const getCategoryCount = (category) => {
-  return countForCategory(category, selectedListId.value)
-}
-
-// 清单选择
-const selectList = (listId) => {
-  selectedListId.value = listId
-  showListDropdown.value = false
-  loadTasks()
-}
-
-// 获取排序后的清单列表
-const sortedLists = computed(() => {
-  return taskStore.sortedLists
-})
-
-// 获取选中清单的图标名称（未选择清单时由模板回退到 Layers）
-const selectedListIconName = computed(() => {
-  const list = sortedLists.value.find(l => l.id === selectedListId.value)
-  return list?.icon || ''
-})
-
-// 获取选中清单的颜色
-const selectedListColor = computed(() => {
-  if (selectedListId.value === null) {
-    return null // 使用 CSS 默认颜色
-  }
-  const list = sortedLists.value.find(l => l.id === selectedListId.value)
-  return list?.color || null // 使用 CSS 默认颜色
-})
-
-// 获取清单颜色样式（处理暗色模式兼容）
-const getListColorStyle = (color) => {
-  if (!color) return {}
-  return { color }
-}
-
-// 获取清单任务数量
-const getListTaskCount = (listId) => {
-  return countForCategory(selectedCategory.value, listId)
-}
-
-// 获取所有清单的任务数量
-const getAllListsTaskCount = () => {
-  return countForCategory(selectedCategory.value, null)
-}
-
-// 打开任务管理页面
-const openTaskManager = async () => {
-  try {
-    await window.electronAPI.windows.showTaskManager()
-  } catch (error) {
-    console.error('打开任务管理窗口失败:', error)
-  }
-}
-
-// 右键菜单相关方法
-const hideContextMenu = () => {
-  showContextMenu.value = false
-  selectedTask.value = null
-}
-
-const createFloatingTask = async () => {
-  if (!selectedTask.value) return
-
-  try {
-    await window.electronAPI.windows.createFloatingTask(selectedTask.value.id)
-    hideContextMenu()
-  } catch (error) {
-    console.error('创建悬浮任务失败:', error)
-  }
-}
-
-// 面板鼠标事件处理
-// 用户正在输入时不允许自动隐藏面板。
-// 输入法候选框是一层原生窗口，盖住光标时 Chromium 会真的抛出 mouseleave，
-// 导致面板在打字过程中被收起（issue #10）。
-// 只看焦点/组词状态：内容非空不作为条件，否则输入框留了字就再也不会自动收起了。
-// 输入内容本身由主进程 hide()（而非 close()）保住，不会丢。
-const isInputActive = () => isInputFocused.value || isComposing.value
-
-const handleInputFocus = () => {
-  isInputFocused.value = true
-}
-
-const handleInputBlur = () => {
-  isInputFocused.value = false
-  // 失焦后如果鼠标其实已经不在面板上了，补发一次离开事件
-  if (!isMouseOverPanel.value && !isInputActive()) {
-    handlePanelMouseLeave()
-  }
-}
-
-const handleCompositionStart = () => {
-  isComposing.value = true
-}
-
-const handleCompositionEnd = () => {
-  isComposing.value = false
-}
-
-const handlePanelMouseEnter = () => {
-  isMouseOverPanel.value = true
-
-  // 如果已固定，不需要发送鼠标事件
-  if (isPinned.value) return
-
-  try {
-    window.electronAPI.windows.panelMouseEnter()
-  } catch (error) {
-    console.error('发送面板鼠标进入事件失败:', error)
-  }
-}
-
-const handlePanelMouseLeave = () => {
-  isMouseOverPanel.value = false
-
-  // 如果已固定，不需要发送鼠标事件
-  if (isPinned.value) return
-
-  // 正在输入（含输入法组词）或交互浮层打开时不隐藏
-  if (isInputActive() || showContextMenu.value || showDropdown.value || showListDropdown.value
-    || whenMenuTaskId.value !== null || reminderMenuTaskId.value !== null) {
-    return
-  }
-
-  try {
-    window.electronAPI.windows.panelMouseLeave()
-  } catch (error) {
-    console.error('发送面板鼠标离开事件失败:', error)
-  }
-}
-
-// 固定/取消固定面板
-const togglePin = async () => {
-  try {
-    const newPinned = !isPinned.value
-    isPinned.value = newPinned
-    await window.electronAPI.windows.setPanelPinned(newPinned)
-
-    // 如果取消固定，直接隐藏面板
-    if (!newPinned) {
-      await window.electronAPI.windows.hideTaskPanel()
-    }
-  } catch (error) {
-    console.error('切换固定状态失败:', error)
-    // 回滚状态
-    isPinned.value = !isPinned.value
-  }
-}
-
-// 头部拖动处理
-const handleHeaderMouseDown = (event) => {
-  // 只有固定状态才能拖动
-  if (!isPinned.value) return
-  // 只处理左键
-  if (event.button !== 0) return
-  // 点击操作控件（含下拉触发器）时不进入拖动
-  if (event.target.closest('button') || event.target.closest('.task-panel-dropdown-trigger, .task-panel-list-trigger')) return
-
-  let hasMoved = false
-  let initialWindowPos = null
-  let lastIpcTime = 0
-  let pendingUpdate = false
-  const ipcThrottle = 40 // IPC调用节流
-
-  isDragging.value = true
-  dragStartPos.value = { x: event.screenX, y: event.screenY }
-
-  // 获取当前窗口位置
-  window.electronAPI.drag.getWindowPosition().then(pos => {
-    initialWindowPos = pos
-  }).catch(error => {
-    console.error('获取窗口位置失败:', error)
+  const observer = new ResizeObserver(() => {
+    const height = content.offsetHeight + panelHeader.value.offsetHeight
+    void api.windows.fitReminder(height)
   })
+  observer.observe(content)
+  observer.observe(panelHeader.value)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
 
-  const handleMouseMove = (moveEvent) => {
-    if (!isDragging.value) return
-    if (!initialWindowPos) return
+watch([step, receipt, () => reminder.value?.id], async () => {
+  await nextTick()
+  window.scrollTo(0, 0)
+  if (reminderBody.value) reminderBody.value.scrollTop = 0
+})
 
-    const deltaX = moveEvent.screenX - dragStartPos.value.x
-    const deltaY = moveEvent.screenY - dragStartPos.value.y
-    const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY)
-
-    if (distance > 5) {
-      if (!hasMoved) {
-        hasMoved = true
-      }
-
-      // 节流的IPC调用
-      const now = Date.now()
-      if (now - lastIpcTime >= ipcThrottle && !pendingUpdate) {
-        lastIpcTime = now
-        pendingUpdate = true
-
-        const newPosition = {
-          x: initialWindowPos.x + deltaX,
-          y: initialWindowPos.y + deltaY
-        }
-
-        window.electronAPI.drag.dragWindow(newPosition)
-          .then(() => {
-            pendingUpdate = false
-          })
-          .catch((error) => {
-            console.error('窗口位置更新失败:', error)
-            pendingUpdate = false
-          })
-      }
-    }
-  }
-
-  const handleMouseUp = async (upEvent) => {
-    if (!isDragging.value) return
-
-    isDragging.value = false
-
-    if (hasMoved && initialWindowPos) {
-      const finalDeltaX = upEvent.screenX - dragStartPos.value.x
-      const finalDeltaY = upEvent.screenY - dragStartPos.value.y
-      const finalPosition = {
-        x: initialWindowPos.x + finalDeltaX,
-        y: initialWindowPos.y + finalDeltaY
-      }
-
-      try {
-        await window.electronAPI.drag.dragWindow(finalPosition)
-        await window.electronAPI.drag.endDrag()
-      } catch (error) {
-        console.error('最终位置同步失败:', error)
-      }
-    }
-
-    hasMoved = false
-    initialWindowPos = null
-    pendingUpdate = false
-
-    document.removeEventListener('mousemove', handleMouseMove)
-    document.removeEventListener('mouseup', handleMouseUp)
-  }
-
-  document.addEventListener('mousemove', handleMouseMove)
-  document.addEventListener('mouseup', handleMouseUp)
-
-  event.preventDefault()
-}
-
-// 监听任务更新事件
-const handleTasksUpdated = () => {
-  loadTasks()
-}
-
-// 检查是否有进行中的任务在一小时内
-const hasRecentDoingTasks = () => {
-  return tasks.value.some(task => {
-    if (task.status !== 'doing' || !task.startedAt) return false
-    const currentDuration = Date.now() - new Date(task.startedAt).getTime()
-    return currentDuration < 60 * 60 * 1000 // 一小时内
-  })
-}
-
-// 定时器引用
-let updateTimer = null
-
-// 启动定时器更新进行中任务的时长显示
-const startUpdateTimer = () => {
-  if (updateTimer) {
-    clearInterval(updateTimer)
-  }
-
-  const updateDisplay = () => {
-    // 强制更新进行中任务的时长显示
-    tasks.value = [...tasks.value]
-
-    // 重新设置定时器间隔
-    const interval = hasRecentDoingTasks() ? 1000 : 30000 // 一小时内每秒更新，否则每30秒更新
-
-    if (updateTimer) {
-      clearInterval(updateTimer)
-    }
-    updateTimer = setInterval(updateDisplay, interval)
-  }
-
-  // 初始设置
-  const initialInterval = hasRecentDoingTasks() ? 1000 : 30000
-  updateTimer = setInterval(updateDisplay, initialInterval)
-}
-
-const stopUpdateTimer = () => {
-  if (updateTimer) {
-    clearInterval(updateTimer)
-    updateTimer = null
-  }
-}
-
-// 生命周期
 onMounted(async () => {
-  window.electronAPI.events.on('tasks-updated', handleTasksUpdated)
-  await loadTasks()
-
-  // 加载自定义提醒选项
-  if (!customReminderOptions.value || customReminderOptions.value.length === 0) {
-    await taskStore.loadCustomReminderOptions()
-  }
-
-  if (quickAddInput.value) {
-    quickAddInput.value.focus()
-  }
-
-  // 启动定时器
-  startUpdateTimer()
+  document.body.style.pointerEvents = 'auto'
+  subscriptions.push(api.events.onReminderPolicy((state) => {
+    deliveryAllowed.value = state.allowed
+    if (!state.allowed) reminderQueue.value = []
+  }))
+  deliveryAllowed.value = (await api.reminders.deliveryState()).allowed
+  subscriptions.push(api.events.onTaskPanelOptions((options) => {
+    if (options?.mode === 'reminder') void enqueueReminder(options.reminder)
+    if (options?.mode === 'pomodoro-alert') pomodoroAlert.value = options.pomodoroAlert || null
+    else collectFiredReminders()
+  }))
+  const initialOptions = await api.windows.getTaskPanelOptions()
+  if (initialOptions?.mode === 'reminder') await enqueueReminder(initialOptions.reminder)
+  if (initialOptions?.mode === 'pomodoro-alert') pomodoroAlert.value = initialOptions.pomodoroAlert || null
+  await store.load({ keepSelection: false })
+  store.listen()
+  collectFiredReminders()
 })
 
-onUnmounted(() => {
-  stopUpdateTimer()
-  clearTimeout(titleClickTimer)
-  window.electronAPI.events.off('tasks-updated', handleTasksUpdated)
+onBeforeUnmount(() => {
+  subscriptions.forEach((unsubscribe) => unsubscribe?.())
+  store.stopListening()
 })
 
-// 监听清单变化，重新加载任务
-watch(() => taskStore.currentListId, () => {
-  loadTasks()
-}, { immediate: false })
+watch(() => store.tasks, () => {
+  if (busy.value || receipt.value) return
+  const hadReminder = reminderQueue.value.length > 0
+  reminderQueue.value = reminderQueue.value.flatMap((item) => {
+    if (!item.taskId) return deliveryAllowed.value && item.id ? [item] : []
+    const task = store.tasks.find((value) => value.id === item.taskId)
+    const current = task?.reminders?.find((value) => value.id === item.id)
+    return deliveryAllowed.value && task && !task.isDeleted && !task.isAbandoned && current
+      && ['fired', 'scheduled'].includes(current.status) && current.remindAt === item.remindAt ? [reminderFromTask(task, current)] : []
+  })
+  if (hadReminder && !reminderQueue.value.length && !pomodoroAlert.value) void api.windows.hideTaskPanel()
+})
+
+function reminderFromTask(task, item) {
+  return {
+    ...item,
+    taskId: task.id,
+    title: task.title,
+    taskStatus: task.status,
+    ownerType: task.ownerType,
+    ownerContactId: task.ownerContactId,
+    ownerName: task.ownerName,
+    participants: task.participants || [],
+    expectedResult: task.expectedResult,
+    ...detailDraftForTask(task),
+    isLocked: Boolean(task.isLocked),
+    blockingTasks: task.blockingTasks || [],
+    lockInherited: Boolean(task.lockInherited),
+    lockSourceTitle: task.lockSourceTitle || ''
+  }
+}
+
+async function enqueueReminder(item) {
+  if (!deliveryAllowed.value || !item?.id || pendingReminderIds.has(item.id) || reminderQueue.value.some((existing) => existing.id === item.id)) return
+  pendingReminderIds.add(item.id)
+  let enriched = item
+  try {
+    if (item.taskId && (!Object.hasOwn(item, 'isLocked') || !Object.hasOwn(item, 'detailMode'))) {
+      const task = await api.tasks.get(item.taskId)
+      const current = task?.reminders?.find((value) => value.id === item.id)
+      if (!task || task.isDeleted || task.isAbandoned || !current
+        || !['scheduled', 'fired'].includes(current.status) || current.remindAt !== item.remindAt) return
+      enriched = reminderFromTask(task, current)
+    }
+  } catch {
+    // The reminder remains usable even if task enrichment is temporarily unavailable.
+  } finally {
+    pendingReminderIds.delete(item.id)
+  }
+  if (!deliveryAllowed.value || reminderQueue.value.some((existing) => existing.id === item.id)) return
+  reminderQueue.value = [...reminderQueue.value, enriched]
+    .sort((left, right) => String(left.remindAt || '').localeCompare(String(right.remindAt || '')))
+}
+
+function collectFiredReminders() {
+  if (!deliveryAllowed.value) return
+  for (const task of store.tasks) {
+    for (const item of task.reminders || []) {
+      if (item.status === 'fired') void enqueueReminder(reminderFromTask(task, item))
+    }
+  }
+}
+
+async function advanceReminder(reminderId) {
+  reminderQueue.value = reminderQueue.value.filter((item) => item.id !== reminderId)
+  await store.load()
+  collectFiredReminders()
+  if (!reminderQueue.value.length) await hidePanel()
+}
+
+async function togglePin() {
+  pinned.value = !pinned.value
+  await api.windows.setPanelPinned(pinned.value)
+}
+
+async function hidePanel() {
+  await flush()
+  await api.windows.hideTaskPanel()
+}
+
+async function startBreak() {
+  await api.pomodoro.action('startBreak', { kind: pomodoroAlert.value?.kind })
+  pomodoroAlert.value = null
+  await hidePanel()
+}
+
+async function startFocus() {
+  await api.pomodoro.action('startFocus')
+  pomodoroAlert.value = null
+  await hidePanel()
+}
+
+async function dismissPomodoroAlert() {
+  await api.pomodoro.action('dismissPrompt')
+  pomodoroAlert.value = null
+  await hidePanel()
+}
+
+async function openWorkbench() {
+  await api.windows.showTaskManager({ section: 'workbench' })
+  await api.windows.hideTaskPanel()
+}
+
+async function openTask(taskId) {
+  await flush()
+  await api.windows.showTaskManager({ timeFilter: 'all', taskId })
+  await api.windows.hideTaskPanel()
+}
+
+function formatTime(value) {
+  if (!value) return '未安排'
+  return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value))
+}
+
+function quickActionLabel(task) {
+  return workbenchTypeMeta(task.workbenchType).label
+}
 </script>
 
 <style scoped>
-@import '@/assets/styles/components/task-panel.css';
+.quick-panel { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; background: #f7f9fc; color: #293341; display: flex; flex-direction: column; font-family: Inter, "Microsoft YaHei", sans-serif; letter-spacing: 0; }
+.panel-drag { height: 54px; flex: 0 0 54px; padding: 0 12px 0 16px; border-bottom: 1px solid #e3e8ef; background: rgba(255,255,255,.94); display: flex; align-items: center; justify-content: space-between; -webkit-app-region: drag; }
+.panel-drag > div { display: flex; align-items: center; gap: 9px; }
+.mark { width: 25px; height: 25px; display: grid; place-items: center; background: #eaf1ff; color: #2f66d6; border-radius: 7px; font-weight: 800; font-size: 12px; }
+.panel-drag strong { font-size: 13px; }
+.header-actions { -webkit-app-region: no-drag; }
+.header-actions button { width: 30px; height: 30px; border: 0; border-radius: 6px; display: grid; place-items: center; color: #8793a2; background: transparent; }
+.header-actions button:hover, .header-actions button.active { color: #2f66d6; background: #edf3ff; }
+.queue-count { color: #8a95a4; font-size: 10px; }
+.reminder-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 22px 24px; }
+.pomodoro-alert-body { display: grid; align-content: center; justify-items: center; gap: 11px; padding: 28px 24px; text-align: center; }
+.pomodoro-alert-icon { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 18px; color: #2f66d6; background: #eaf1ff; box-shadow: 0 8px 24px rgba(55,111,232,.14); }
+.alert-kicker { color: #7890b7; font-size: 11px; font-weight: 650; letter-spacing: .02em; }
+.pomodoro-alert-body h1 { margin: 0; color: #273447; font-size: 22px; line-height: 1.35; }
+.pomodoro-alert-body p { max-width: 280px; margin: 0; color: #7f8b9b; font-size: 13px; line-height: 1.6; }
+.pomodoro-alert-actions { width: min(300px, 100%); display: grid; gap: 8px; margin-top: 10px; }
+.pomodoro-alert-actions button { min-height: 40px; border-radius: 10px; font-size: 12px; }
+.primary-action { border: 0; color: #fff; background: #376fe8; box-shadow: 0 5px 14px rgba(55,111,232,.18); }
+.primary-action:hover { background: #2f62d1; }
+.secondary-action { border: 1px solid #dce4ee; color: #647287; background: #fff; }
+.secondary-action:hover { border-color: #a9bee9; color: #2f66d6; background: #fbfdff; }
+.task-reminder { background: #fff; }
+.task-reminder .panel-drag { height: 40px; flex-basis: 40px; }
+.task-reminder .panel-drag > div:first-child { min-width: 0; gap: 6px; }
+.task-reminder .panel-drag strong, .header-actions { flex-shrink: 0; }
+.reminder-icon { color: #4a70b1; flex-shrink: 0; }
+.panel-drag time { color: #5e6b7b; font-size: 11px; line-height: 1.3; }
+.task-reminder .reminder-body { padding: 0; }
+.reminder-content { padding: 16px 18px 4px; display: grid; gap: 10px; }
+.reminder-content:has(.followup-form, .receipt) { padding-bottom: 16px; }
+.task-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.reminder-title { margin: 0; min-width: 0; color: #263345; font-size: 20px; line-height: 1.4; font-weight: 680; overflow-wrap: anywhere; }
+.matter-context { flex: none; display: inline-flex; gap: 4px; align-items: center; min-height: 28px; padding: 0 2px; border: 0; background: transparent; color: #3768ac; font-size: 12px; }
+.matter-context:hover { text-decoration: underline; }
+.prerequisite-notice { padding: 12px; border: 1px solid #f0d6af; border-radius: 8px; background: #fff9ef; }
+.notice-heading { display: flex; align-items: center; gap: 7px; color: #a96e25; }
+.notice-heading strong { font-size: 12px; }
+.prerequisite-notice p { margin: 7px 0 10px; color: #7d6b52; font-size: 11px; line-height: 1.55; }
+.blocking-actions { display: grid; gap: 6px; }
+.blocking-actions button { min-height: 34px; padding: 0 9px; border: 1px solid #ead8bb; border-radius: 6px; display: grid; grid-template-columns: minmax(0, 1fr) 14px; align-items: center; gap: 8px; color: #75592e; background: #fff; text-align: left; }
+.blocking-actions button:hover { border-color: #d5b57d; background: #fffaf2; }
+.blocking-actions button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.action-error { margin: 12px 0 0; color: #b24d48; font-size: 11px; }
+.workbench-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.workbench-head { height: 76px; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; }
+.workbench-head h1 { margin: 0; font-size: 18px; }
+.workbench-head p { margin: 5px 0 0; color: #8c95a1; font-size: 11px; }
+.workbench-head button { height: 30px; border: 1px solid #414751; border-radius: 5px; color: #cbd1d9; background: transparent; padding: 0 10px; font-size: 11px; }
+.quick-list { flex: 1; overflow-y: auto; border-top: 1px solid #343941; }
+.quick-row { width: 100%; min-height: 60px; padding: 8px 16px; border: 0; border-bottom: 1px solid #30353c; background: transparent; color: inherit; display: grid; grid-template-columns: 10px 1fr auto 16px; gap: 10px; align-items: center; text-align: left; }
+.quick-row:hover { background: #262a30; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #6d7784; }
+.status-dot[data-status='doing'] { background: #52a889; }
+.quick-row div { display: grid; gap: 4px; min-width: 0; }
+.quick-row strong { font-size: 13px; overflow-wrap: anywhere; }
+.quick-row small, .quick-row > span { color: #89929e; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.empty { height: 260px; display: grid; place-content: center; justify-items: center; text-align: center; gap: 8px; color: #78818d; }
+.empty strong { color: #c4cad2; font-size: 13px; }
+.empty span { font-size: 11px; }
 </style>

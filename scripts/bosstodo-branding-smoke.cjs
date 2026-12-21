@@ -1,0 +1,13 @@
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { resolveUserData, taskIdFromLink } = require('../src/main/product-branding');
+const root = path.resolve('branding-fixture');
+assert.equal(resolveUserData(root), path.join(root, 'BossTodo', 'profiles-v3'));
+assert.equal(resolveUserData(root, './custom'), path.resolve('custom'));
+assert.equal(taskIdFromLink('bosstodo://task/task-123'), 'task-123');
+for (const link of ['https://task/task-123', 'bosstodo://task/a/b', 'bosstodo://task/a?b=1', 'bosstodo://user@task/a', 'bosstodo://task/%2F', 'bosstodo://task/%']) assert.equal(taskIdFromLink(link), null);
+const metadata = require('../package.json');
+assert.equal(metadata.build.productName, 'BossTodo');
+assert.deepEqual(metadata.build.protocols[0].schemes, ['bosstodo']);
+console.log('PASS BossTodo profile, task links and installer registration');

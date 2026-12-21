@@ -1,286 +1,167 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer: rawIpc } = require('electron');
 
-// 暴露安全的 IPC 接口给渲染进程
-const electronAPI = {
-  // 任务相关 API
-  tasks: {
-    getAll: () => ipcRenderer.invoke('get-all-tasks'),
-    getIncomplete: () => ipcRenderer.invoke('get-tasks'),
-    getCompleted: () => ipcRenderer.invoke('get-completed-tasks'),
-    create: (taskData) => ipcRenderer.invoke('create-task', taskData),
-    createRecurring: (taskData) => ipcRenderer.invoke('task:createRecurring', taskData),
-    generateTaskList: (content, aiModel, listId) => ipcRenderer.invoke('generate-task-list', content, aiModel, listId),
-    streamGenerateTaskList: (content, aiModel, listId, shouldSplitTask) => ipcRenderer.invoke('stream-generate-task-list', content, aiModel, listId, shouldSplitTask),
-    update: (taskId, updates) => ipcRenderer.invoke('update-task', taskId, updates),
-    complete: (taskId) => ipcRenderer.invoke('complete-task', taskId),
-    delete: (taskId) => ipcRenderer.invoke('delete-task', taskId),
-    deleteBatch: (taskIds) => ipcRenderer.invoke('delete-tasks-batch', taskIds),
-    getDeletedTasks: () => ipcRenderer.invoke('get-deleted-tasks'),
-    restore: (taskId) => ipcRenderer.invoke('restore-task', taskId),
-    purge: (taskId) => ipcRenderer.invoke('purge-task', taskId),
-    start: (taskId) => ipcRenderer.invoke('start-task', taskId),
-    pause: (taskId) => ipcRenderer.invoke('pause-task', taskId),
-    completeWithTracking: (taskId) => ipcRenderer.invoke('complete-task-with-tracking', taskId),
-    getStats: () => ipcRenderer.invoke('get-task-stats'),
-    getCount: () => ipcRenderer.invoke('get-task-count'),
-    setReminder: (taskId, reminderTime) => ipcRenderer.invoke('set-task-reminder', taskId, reminderTime),
-    clearReminder: (taskId) => ipcRenderer.invoke('clear-task-reminder', taskId),
-    getLastUpdatedTime: () => ipcRenderer.invoke('task:getLastUpdatedTime'),
-    // 重复任务相关 API
-    getRecurring: () => ipcRenderer.invoke('task:getRecurring'),
-    expandRecurring: (params) => ipcRenderer.invoke('task:expandRecurring', params),
-    updateRecurring: (params) => ipcRenderer.invoke('task:updateRecurring', params),
-    completeRecurringInstance: (params) => ipcRenderer.invoke('task:completeRecurringInstance', params),
-    deleteRecurringInstance: (params) => ipcRenderer.invoke('task:deleteRecurringInstance', params),
-    updateRecurringInstance: (params) => ipcRenderer.invoke('task:updateRecurringInstance', params),
-    deleteRecurringSeries: (params) => ipcRenderer.invoke('task:deleteRecurringSeries', params),
-    getNextOccurrences: (params) => ipcRenderer.invoke('task:getNextOccurrences', params)
-  },
-
-  // 配置相关 API
-  config: {
-    get: () => ipcRenderer.invoke('get-config'),
-    getAll: () => ipcRenderer.invoke('get-config'),
-    set: (key, value) => ipcRenderer.invoke('update-config', key, value),
-    update: (key, value) => ipcRenderer.invoke('update-config', key, value),
-    save: () => ipcRenderer.invoke('save-config'),
-    reset: () => ipcRenderer.invoke('reset-config')
-  },
-
-  // AI 相关 API
-  ai: {
-    testConnection: (config) => ipcRenderer.invoke('test-ai-connection', config),
-    testConnectionByModel: (aiModel) => ipcRenderer.invoke('test-ai-connection-by-model', aiModel),
-    generateReport: (params) => ipcRenderer.invoke('ai:generate-report', params),
-    streamGenerateReport: (params) => ipcRenderer.invoke('ai:stream-generate-report', params),
-    getConfig: () => ipcRenderer.invoke('ai:get-config'),
-    getSelectedModel: () => ipcRenderer.invoke('ai:get-selected-model'),
-    // 监听流式数据
-    onReportStreamChunk: (callback) => {
-      ipcRenderer.on('ai:report-stream-chunk', (event, content) => callback(content));
-    },
-    removeReportStreamListener: () => {
-      ipcRenderer.removeAllListeners('ai:report-stream-chunk');
-    }
-  },
-
-  localApi: {
-    getState: () => ipcRenderer.invoke('local-api:get-state'),
-    sync: () => ipcRenderer.invoke('local-api:sync')
-  },
-
-  // 窗口相关 API
-  windows: {
-    showTaskManager: () => ipcRenderer.invoke('show-task-manager'),
-    showSettings: () => ipcRenderer.invoke('show-settings'),
-    toggleTaskPanel: () => ipcRenderer.invoke('toggle-task-panel'),
-    showTaskPanel: () => ipcRenderer.invoke('show-task-panel'),
-    hideTaskPanel: () => ipcRenderer.invoke('hide-task-panel'),
-    hideMenuBarPanel: () => ipcRenderer.invoke('hide-menubar-panel'),
-    resizeMenuBarPanel: (height) => ipcRenderer.invoke('resize-menubar-panel', height),
-    setFloatingIconIgnoreMouse: (ignore) => ipcRenderer.invoke('set-floating-icon-ignore-mouse', ignore),
-    panelMouseEnter: () => ipcRenderer.invoke('panel-mouse-enter'),
-    panelMouseLeave: () => ipcRenderer.invoke('panel-mouse-leave'),
-    setPanelPinned: (pinned) => ipcRenderer.invoke('set-panel-pinned', pinned),
-    createFloatingTask: (taskId) => ipcRenderer.invoke('create-floating-task', taskId),
-    closeFloatingTask: (taskId) => ipcRenderer.invoke('close-floating-task', taskId),
-    resizeFloatingTaskWindow: (taskId, height) => ipcRenderer.invoke('resize-floating-task-window', taskId, height),
-    // 窗口控制 API
-    minimize: (windowType) => ipcRenderer.invoke('window-minimize', windowType),
-    maximize: (windowType) => ipcRenderer.invoke('window-maximize', windowType),
-    close: (windowType) => ipcRenderer.invoke('window-close', windowType),
-    isMaximized: (windowType) => ipcRenderer.invoke('window-is-maximized', windowType)
-  },
-
-  // 数据管理 API
-  data: {
-    export: () => ipcRenderer.invoke('export-data'),
-    import: () => ipcRenderer.invoke('import-data'),
-    clear: () => ipcRenderer.invoke('clear-all-data'),
-    getStats: () => ipcRenderer.invoke('get-database-stats')
-  },
-
-  // 任务状态日志 API
-  taskStatusLog: {
-    getTaskStatusHistory: (taskId) => ipcRenderer.invoke('get-task-status-history', taskId),
-    getStatusChangeStatistics: (dateRange = null) => ipcRenderer.invoke('get-status-change-statistics', dateRange),
-    getCompletionStatistics: (dateRange = null) => ipcRenderer.invoke('get-completion-statistics', dateRange),
-    getTaskEfficiencyStats: (dateRange = null) => ipcRenderer.invoke('get-task-efficiency-stats', dateRange),
-    cleanupOldLogs: (daysToKeep = 90) => ipcRenderer.invoke('cleanup-old-task-logs', daysToKeep),
-    initializeExistingTasksLogs: (force = false) => ipcRenderer.invoke('initialize-existing-task-logs', force),
-    getLogStatistics: () => ipcRenderer.invoke('get-log-statistics'),
-    getDailyActivityData: (days = 365) => ipcRenderer.invoke('get-daily-activity-data', { days })
-  },
-
-  // 健康提醒 / 成长 / 小院 API
-  tools: {
-    getShellSnapshot: () => ipcRenderer.invoke('tools:get-shell-snapshot'),
-    getGardenView: () => ipcRenderer.invoke('tools:get-garden-view'),
-    getHealthView: () => ipcRenderer.invoke('tools:get-health-view'),
-    listReminderRules: () => ipcRenderer.invoke('tools:list-reminder-rules'),
-    createReminderRule: (input) => ipcRenderer.invoke('tools:create-reminder-rule', input),
-    updateReminderRule: (ruleId, updates) => ipcRenderer.invoke('tools:update-reminder-rule', ruleId, updates),
-    deleteReminderRule: (ruleId) => ipcRenderer.invoke('tools:delete-reminder-rule', ruleId),
-    respondReminder: (occurrenceId, action) => ipcRenderer.invoke('tools:respond-reminder', occurrenceId, action),
-    getPopupIntents: () => ipcRenderer.invoke('tools:get-popup-intents'),
-    getClaimOptions: (claimId) => ipcRenderer.invoke('tools:get-claim-options', claimId),
-    claimReward: (claimId, selectedItemId) => ipcRenderer.invoke('tools:claim-reward', claimId, selectedItemId),
-    plantSeed: (speciesId) => ipcRenderer.invoke('tools:plant-seed', speciesId),
-    claimBasicSeed: () => ipcRenderer.invoke('tools:claim-basic-seed'),
-    mergeTrees: (speciesId, fromTier) => ipcRenderer.invoke('tools:merge-trees', speciesId, fromTier),
-    getFocusState: () => ipcRenderer.invoke('tools:get-focus-state'),
-    startFocus: (input) => ipcRenderer.invoke('tools:start-focus', input),
-    pauseFocus: () => ipcRenderer.invoke('tools:pause-focus'),
-    resumeFocus: () => ipcRenderer.invoke('tools:resume-focus'),
-    cancelFocus: () => ipcRenderer.invoke('tools:cancel-focus'),
-    skipFocusBreak: () => ipcRenderer.invoke('tools:skip-focus-break'),
-    dismissFocusNotice: () => ipcRenderer.invoke('tools:dismiss-focus-notice'),
-    placeItem: (inventoryId, position) => ipcRenderer.invoke('tools:place-item', inventoryId, position),
-    moveItem: (inventoryId, position) => ipcRenderer.invoke('tools:move-item', inventoryId, position),
-    removePlacement: (inventoryId) => ipcRenderer.invoke('tools:remove-placement', inventoryId),
-    setAutoPlace: (enabled) => ipcRenderer.invoke('tools:set-auto-place', enabled),
-    openGarden: () => ipcRenderer.invoke('tools:open-garden'),
-    openHealth: () => ipcRenderer.invoke('tools:open-health'),
-    openFocus: () => ipcRenderer.invoke('tools:open-focus')
-  },
-
-  // 应用相关 API
-  app: {
-    // 渲染进程需要它来区分毛玻璃（仅 macOS）和不透明背景
-    platform: process.platform,
-    updateAppIcon: (iconPath) => ipcRenderer.invoke('update-app-icon', iconPath),
-    quit: () => ipcRenderer.invoke('app-quit'),
-    restart: () => ipcRenderer.invoke('app-restart'),
-    getVersion: () => ipcRenderer.invoke('app-get-version'),
-    getChangelog: () => ipcRenderer.invoke('app-get-changelog'),
-    getInfo: () => ipcRenderer.invoke('app-get-info'),
-    openExternal: (url) => ipcRenderer.invoke('app-open-external', url),
-    setAutoStart: (enabled) => ipcRenderer.invoke('app-set-auto-start', enabled)
-  },
-
-  // 应用更新 API
-  updates: {
-    getState: () => ipcRenderer.invoke('app-update-state'),
-    check: () => ipcRenderer.invoke('app-update-check'),
-    download: () => ipcRenderer.invoke('app-update-download'),
-    install: () => ipcRenderer.invoke('app-update-install'),
-    onStateChange: (callback) => {
-      const listener = (_event, state) => callback(state);
-      ipcRenderer.on('app-update-state', listener);
-      return () => ipcRenderer.removeListener('app-update-state', listener);
-    }
-  },
-
-  // 事件监听 API
-  events: {
-    on: (channel, callback) => {
-      const validChannels = [
-        'tasks-updated',
-        'task-updated',
-        'lists-updated',
-        'config-updated',
-        'background-updated',
-        'task-reminder',
-        'panel-mouse-enter',
-        'panel-mouse-leave',
-        'panel-pinned-changed',
-        'panel-unpinned',
-        'play-notification-sound',
-        'menubar-panel-shown',
-        'tools-updated',
-        'tools-open-view',
-        'reminder-popup-intents',
-        'focus-widget-visibility',
-        'focus-completed'
-      ];
-
-      if (validChannels.includes(channel)) {
-        ipcRenderer.on(channel, callback);
-      }
-    },
-
-    off: (channel, callback) => {
-      ipcRenderer.removeListener(channel, callback);
-    },
-
-    removeAllListeners: (channel) => {
-      ipcRenderer.removeAllListeners(channel);
-    }
-  },
-
-  // 通知音效 API
-  onPlayNotificationSound: (callback) => {
-    ipcRenderer.on('play-notification-sound', callback);
-  },
-
-  // 流式任务生成事件监听 API
-  onStreamTaskGenerationChunk: (callback) => {
-    ipcRenderer.on('stream-task-generation-chunk', callback);
-  },
-  onStreamTaskGenerationComplete: (callback) => {
-    ipcRenderer.on('stream-task-generation-complete', callback);
-  },
-  onStreamTaskGenerationError: (callback) => {
-    ipcRenderer.on('stream-task-generation-error', callback);
-  },
-  removeStreamTaskGenerationListeners: () => {
-    ipcRenderer.removeAllListeners('stream-task-generation-chunk');
-    ipcRenderer.removeAllListeners('stream-task-generation-complete');
-    ipcRenderer.removeAllListeners('stream-task-generation-error');
-  },
-
-  // 拖拽相关 API
-  drag: {
-    getWindowPosition: () => ipcRenderer.invoke('get-window-position'),
-    startDrag: (position) => ipcRenderer.invoke('start-drag', position),
-    dragWindow: (position) => ipcRenderer.invoke('drag-window', position),
-    endDrag: () => ipcRenderer.invoke('end-drag')
-  },
-
-  // 工具 API
-  utils: {
-    log: (message, ...args) => ipcRenderer.invoke('log-message', message, ...args),
-    getResourcePath: (resourcePath) => ipcRenderer.invoke('get-resource-path', resourcePath)
-  },
-
-  // 通用 IPC 调用 API（用于清单等新功能）
-  invoke: (channel, ...args) => {
-    // 定义允许的 IPC 通道
-    const allowedChannels = [
-      // 清单相关
-      'list:getAll',
-      'list:getById',
-      'list:create',
-      'list:update',
-      'list:delete',
-      'list:getTasks',
-      'list:getTaskStats',
-      'list:getAllTaskCounts',
-      'list:reorder',
-      'list:search',
-      // 任务清单相关
-      'task:moveToList',
-      'task:batchMoveToList',
-      'task:updateMetadata',
-      'task:setComment',
-      'task:getByCategory',
-      'task:search',
-      'task:getTimeInfo',
-      // 任务状态日志统计相关
-      'get-status-change-statistics',
-      'get-completion-statistics',
-      'get-task-efficiency-stats',
-      'get-log-statistics',
-      'cleanup-old-task-logs'
-    ];
-
-    if (allowedChannels.includes(channel)) {
-      return ipcRenderer.invoke(channel, ...args);
-    } else {
-      throw new Error(`IPC channel "${channel}" is not allowed`);
-    }
+let profileContext;
+let recoveryContext;
+async function recoveryInvoke(channel, ...args) {
+  // Settings survives profile switches. Only explicitly opening a new review
+  // obtains a fresh epoch; choices/pages must retain that review's epoch.
+  if (channel === 'bosstodo:cloud:recovery-open') {
+    recoveryContext = rawIpc.invoke('bosstodo:profile:context');
+  }
+  if (!recoveryContext) throw new Error('请先打开当前资料库的恢复核对');
+  const context = await recoveryContext;
+  return rawIpc.invoke(channel, context, ...args);
+}
+const ipcRenderer = {
+  on: (...args) => rawIpc.on(...args),
+  removeListener: (...args) => rawIpc.removeListener(...args),
+  async invoke(channel, ...args) {
+    profileContext ||= rawIpc.invoke('bosstodo:profile:context');
+    return rawIpc.invoke(channel, await profileContext, ...args);
   }
 };
 
-// 使用 contextBridge 安全地暴露 API
-contextBridge.exposeInMainWorld('electronAPI', electronAPI);
+function on(channel, callback) {
+  const listener = (event, payload) => callback(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
+const api = {
+  cloud: {
+    state: () => ipcRenderer.invoke('bosstodo:cloud:state'),
+    agentConnection: () => ipcRenderer.invoke('bosstodo:cloud:agent-connection'),
+    agentList: () => ipcRenderer.invoke('bosstodo:cloud:agent-list'),
+    agentCreate: (input) => ipcRenderer.invoke('bosstodo:cloud:agent-create', input),
+    agentRename: (agentId, name) => ipcRenderer.invoke('bosstodo:cloud:agent-rename', agentId, name),
+    agentRevoke: (agentId) => ipcRenderer.invoke('bosstodo:cloud:agent-revoke', agentId),
+    accountProfile: () => ipcRenderer.invoke('bosstodo:cloud:account-profile'),
+    personalization: () => ipcRenderer.invoke('bosstodo:cloud:personalization'),
+    userAddress: () => ipcRenderer.invoke('bosstodo:cloud:user-address'),
+    saveUserAddress: (profileId, input) => ipcRenderer.invoke('bosstodo:cloud:save-user-address', profileId, input),
+    savePersonalization: (input) => ipcRenderer.invoke('bosstodo:cloud:save-personalization', input),
+    updateAccountProfile: (input) => ipcRenderer.invoke('bosstodo:cloud:update-account-profile', input),
+    updatePassword: (input) => ipcRenderer.invoke('bosstodo:cloud:update-password', input),
+    login: (serverUrl) => ipcRenderer.invoke('bosstodo:cloud:login', serverUrl),
+    cancelLogin: () => ipcRenderer.invoke('bosstodo:cloud:cancel-login'),
+    export: (id) => ipcRenderer.invoke('bosstodo:cloud:export', id),
+    logout: (id) => ipcRenderer.invoke('bosstodo:cloud:logout', id),
+    switchToLogin: (id) => ipcRenderer.invoke('bosstodo:cloud:switch-to-login', id),
+    deletionStatus: (id) => ipcRenderer.invoke('bosstodo:cloud:deletion-status', id),
+    requestDeletion: (id, confirmation) => ipcRenderer.invoke('bosstodo:cloud:request-deletion', id, confirmation),
+    cancelDeletion: (id, confirmation) => ipcRenderer.invoke('bosstodo:cloud:cancel-deletion', id, confirmation),
+    sync: () => ipcRenderer.invoke('bosstodo:cloud:sync'),
+    conflictPreview: () => ipcRenderer.invoke('bosstodo:cloud:conflict-preview'),
+    resolveConflict: (input) => ipcRenderer.invoke('bosstodo:cloud:conflict-resolve', input),
+    recoveryOpen: (id, options) => recoveryInvoke('bosstodo:cloud:recovery-open', id, options),
+    recoveryPage: (id, reviewId, options) => recoveryInvoke('bosstodo:cloud:recovery-page', id, reviewId, options),
+     recoveryChoose: (id, reviewId, input) => recoveryInvoke('bosstodo:cloud:recovery-choose', id, reviewId, input),
+     recoveryValidate: (id, reviewId) => recoveryInvoke('bosstodo:cloud:recovery-validate', id, reviewId),
+     recoveryCommit: (id, reviewId) => recoveryInvoke('bosstodo:cloud:recovery-commit', id, reviewId),
+     recoveryCancel: (id) => recoveryInvoke('bosstodo:cloud:recovery-cancel', id),
+    reminderSettings: (id) => ipcRenderer.invoke('bosstodo:cloud:reminder-settings', id),
+    setReminderPolicy: (id, input) => ipcRenderer.invoke('bosstodo:cloud:reminder-policy', id, input),
+    devices: (id) => ipcRenderer.invoke('bosstodo:cloud:devices', id),
+    revokeDevice: (id, deviceId) => ipcRenderer.invoke('bosstodo:cloud:revoke-device', id, deviceId)
+  },
+  snapshot: (options = {}) => ipcRenderer.invoke('bosstodo:snapshot', options),
+  tasks: {
+    get: (id) => ipcRenderer.invoke('bosstodo:task:get', id),
+    create: (input) => ipcRenderer.invoke('bosstodo:task:create', input),
+    createPlan: (plan) => ipcRenderer.invoke('bosstodo:task-plan:create', plan),
+    update: (id, patch) => ipcRenderer.invoke('bosstodo:task:update', id, patch),
+    shiftSchedule: (id, options = {}) => ipcRenderer.invoke('bosstodo:task:schedule-shift', id, options),
+    rescheduleOverdue: (taskIds = []) => ipcRenderer.invoke('bosstodo:task:reschedule-overdue', taskIds),
+    move: (input) => ipcRenderer.invoke('bosstodo:task:move', input),
+    moveGroup: (input) => ipcRenderer.invoke('bosstodo:task-group:move', input),
+    reorderChain: (input) => ipcRenderer.invoke('bosstodo:task-chain:reorder', input),
+    insertIntoChain: (input) => ipcRenderer.invoke('bosstodo:task-chain:insert', input),
+    start: (id) => ipcRenderer.invoke('bosstodo:task:start', id),
+    pause: (id) => ipcRenderer.invoke('bosstodo:task:pause', id),
+    complete: (id, note = '') => ipcRenderer.invoke('bosstodo:task:complete', id, note),
+    reopen: (id) => ipcRenderer.invoke('bosstodo:task:reopen', id),
+    review: (id, input) => ipcRenderer.invoke('bosstodo:task:review', id, input),
+    progress: (id, input) => ipcRenderer.invoke('bosstodo:task:progress', id, input),
+    abandon: (id, note = '') => ipcRenderer.invoke('bosstodo:task:abandon', id, note),
+    delete: (id) => ipcRenderer.invoke('bosstodo:task:delete', id)
+  },
+  workbench: () => ipcRenderer.invoke('bosstodo:workbench'),
+  contacts: {
+    list: () => ipcRenderer.invoke('bosstodo:contacts:list'),
+    save: (input) => ipcRenderer.invoke('bosstodo:contacts:save', input),
+    delete: (id) => ipcRenderer.invoke('bosstodo:contacts:delete', id)
+  },
+  lists: {
+    list: () => ipcRenderer.invoke('bosstodo:lists:list'),
+    save: (input) => ipcRenderer.invoke('bosstodo:lists:save', input),
+    delete: (id) => ipcRenderer.invoke('bosstodo:lists:delete', id)
+  },
+  reminders: {
+    deliveryState: () => ipcRenderer.invoke('bosstodo:reminder:delivery-state'),
+    resolve: (id, action, options = {}) => ipcRenderer.invoke('bosstodo:reminder:resolve', id, action, options),
+    saveDraft: (id, interactionState = {}) => ipcRenderer.invoke('bosstodo:reminder:draft', id, interactionState)
+  },
+  config: {
+    get: () => ipcRenderer.invoke('bosstodo:config:get'),
+    set: (key, value) => ipcRenderer.invoke('bosstodo:config:set', key, value)
+  },
+  pomodoro: {
+    get: () => ipcRenderer.invoke('bosstodo:pomodoro:get'),
+    action: (name, payload = {}) => ipcRenderer.invoke('bosstodo:pomodoro:action', name, payload)
+  },
+  localApi: {
+    getState: () => ipcRenderer.invoke('bosstodo:local-api:state'),
+    sync: () => ipcRenderer.invoke('bosstodo:local-api:sync')
+  },
+  windows: {
+    showTaskManager: (options = {}) => ipcRenderer.invoke('bosstodo:window:task-manager', options),
+    showSettings: (options = {}) => ipcRenderer.invoke('bosstodo:window:settings', options),
+    showTaskPanel: (options = {}) => ipcRenderer.invoke('bosstodo:window:task-panel', options),
+    getTaskPanelOptions: () => ipcRenderer.invoke('bosstodo:window:task-panel-options'),
+    fitReminder: (height) => ipcRenderer.invoke('bosstodo:window:fit-reminder', height),
+    hideTaskPanel: () => ipcRenderer.invoke('bosstodo:window:task-panel-hide'),
+    setPanelPinned: (pinned) => ipcRenderer.invoke('bosstodo:window:panel-pin', pinned),
+    minimize: (type) => ipcRenderer.invoke('bosstodo:window:minimize', type),
+    maximize: (type) => ipcRenderer.invoke('bosstodo:window:maximize', type),
+    close: (type) => ipcRenderer.invoke('bosstodo:window:close', type),
+    isMaximized: (type) => ipcRenderer.invoke('bosstodo:window:is-maximized', type)
+  },
+  drag: {
+    getWindowPosition: () => ipcRenderer.invoke('bosstodo:drag:get-position'),
+    dragWindow: (position) => ipcRenderer.invoke('bosstodo:drag:move', position),
+    endDrag: () => ipcRenderer.invoke('bosstodo:drag:end')
+  },
+  data: {
+    clear: () => ipcRenderer.invoke('bosstodo:data:clear')
+  },
+  app: {
+    getVersion: () => ipcRenderer.invoke('bosstodo:app:version'),
+    getInfo: () => ipcRenderer.invoke('bosstodo:app:info'),
+    getUpdateState: () => ipcRenderer.invoke('bosstodo:app:update-state'),
+    checkForUpdates: () => ipcRenderer.invoke('bosstodo:app:update-check'),
+    quit: () => ipcRenderer.invoke('bosstodo:app:quit'),
+    openExternal: (url) => ipcRenderer.invoke('bosstodo:app:open-external', url),
+    setAutoStart: (enabled) => ipcRenderer.invoke('bosstodo:app:auto-start', enabled)
+  },
+  clipboard: {
+    writeText: (value) => ipcRenderer.invoke('bosstodo:clipboard:write-text', value)
+  },
+  utils: {
+    log: (message, ...args) => ipcRenderer.invoke('bosstodo:log', message, ...args),
+    getResourcePath: (resource) => ipcRenderer.invoke('bosstodo:resource-path', resource)
+  },
+  events: {
+    onUpdateState: (callback) => on('bosstodo:update-state', callback),
+    onCloudState: (callback) => on('bosstodo:cloud-state', callback),
+    onUserAddressChanged: (callback) => on('bosstodo:user-address-changed', callback),
+    onChanged: (callback) => on('bosstodo:changed', callback),
+    onReminder: (callback) => on('bosstodo:reminder', callback),
+    onReminderPolicy: (callback) => on('bosstodo:reminder-policy-changed', callback),
+    onConfigChanged: (callback) => on('bosstodo:config-changed', callback),
+    onTaskManagerOpen: (callback) => on('task-manager-open', callback),
+    onTaskPanelOptions: (callback) => on('task-panel-open-options', callback),
+    onPomodoro: (callback) => on('bosstodo:pomodoro', callback)
+  }
+};
+
+contextBridge.exposeInMainWorld('bosstodo', api);

@@ -1,0 +1,9 @@
+{
+  "name": "@bosstodo/sync-contract",
+  "version": "2.0.0",
+  "private": false,
+  "description": "Public protocol and validation for BossTodo personal-space sync",
+  "main": "index.js",
+  "license": "MIT",
+  "files": ["index.js", "recurrence.js", "task-state.js", "history-protocol.md"]
+}

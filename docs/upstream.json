@@ -1,0 +1,9 @@
+{
+  "repository": "gusibi/MoliTodo",
+  "branch": "main",
+  "reviewedCommit": "1e81be71a1789df5f72f8ed2e83a9309a0d23471",
+  "reviewedTag": "v1.6.0",
+  "license": "MIT",
+  "derivativeBranch": "bosstodo",
+  "exactOriginalHandoffForkPointKnown": false
+}
