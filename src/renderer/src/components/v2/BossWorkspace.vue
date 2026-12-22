@@ -10,7 +10,8 @@
         @click="expandPane('sidebar')"
       ><ChevronRight :size="16" /></button>
     </div>
-    <WorkspaceSidebar v-if="!pomodoroImmersive && !sidebarCollapsed" :style="{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px` }" />
+    <WorkspaceSidebar v-if="!pomodoroImmersive && !sidebarCollapsed" :style="{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px` }"
+      :has-active-filters="hasActiveFilters" @clear-filters="clearFilters" />
     <div v-if="!pomodoroImmersive && !sidebarCollapsed" class="pane-resizer sidebar-resizer" title="调整清单栏宽度" @pointerdown="beginResize('sidebar', $event)">
       <button
         class="pane-toggle sidebar-collapse-button"
@@ -49,8 +50,8 @@
               <SquareCheck v-if="showCompleted" :size="17" />
               <Square v-else :size="17" />
             </button>
-            <button class="header-icon" type="button" :class="{ active: filtersOpen || hasActiveFilters }" title="筛选事项" aria-label="筛选事项" :aria-pressed="filtersOpen || hasActiveFilters" @click="filtersOpen = !filtersOpen">
-              <SlidersHorizontal :size="16" />
+            <button class="header-icon filter-toggle" type="button" :class="{ active: filtersOpen || hasActiveFilters }" title="筛选事项" aria-label="筛选事项" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
+              <SlidersHorizontal :size="16" /><span>筛选</span>
             </button>
             <div v-if="viewMode === 'tasks'" ref="sortControl" class="task-sort-control" @keydown.esc="sortMenuOpen = false">
               <button
@@ -83,9 +84,9 @@
         </header>
         <div v-if="filtersOpen" class="task-filters" @mousedown.stop>
           <label>
-            <span>时间范围</span>
+            <span>时间</span>
             <select v-model="store.timeFilter" aria-label="时间范围筛选">
-              <option value="all">全部时间</option>
+              <option value="all">全部</option>
               <option value="today">今天</option>
               <option value="tomorrow">明天</option>
               <option value="recent7">最近 7 天</option>
@@ -96,17 +97,17 @@
           <label>
             <span>责任</span>
             <select v-model="store.responsibilityFilter" aria-label="责任筛选">
-              <option value="all">全部任务</option>
-              <option value="mine">我负责的</option>
-              <option value="assigned">我分配的</option>
-              <option value="created">我创建的</option>
+              <option value="all">全部</option>
+              <option value="mine">我负责</option>
+              <option value="assigned">我分配</option>
+              <option value="created">我创建</option>
               <option value="unassigned">待安排</option>
             </select>
           </label>
           <label>
-            <span>处理状态</span>
+            <span>状态</span>
             <select v-model="store.statusFilter" aria-label="处理状态筛选">
-              <option value="all">全部任务</option>
+              <option value="all">全部</option>
               <option value="todo">待办中</option>
               <option value="doing">进行中</option>
               <option value="paused">已暂停</option>
@@ -116,13 +117,19 @@
           <label>
             <span>关注项</span>
             <select v-model="store.attentionFilter" aria-label="关注项筛选">
-              <option value="all">全部关注项</option>
+              <option value="all">全部</option>
               <option value="review">待我确认</option>
               <option value="risk">有风险</option>
               <option value="waiting">等待结果</option>
             </select>
           </label>
+          <button v-if="store.selectedListId" class="clear-filters" type="button" @click="store.listFilter = 'all'">{{ listName }} ×</button>
           <button v-if="hasActiveFilters" class="clear-filters" type="button" @click="clearFilters">清除筛选</button>
+        </div>
+        <div v-else-if="secondaryFilters.length" class="active-filters" role="group" aria-label="当前筛选">
+          <button v-for="item in secondaryFilters" :key="item.key" type="button" :aria-label="`取消筛选：${item.label}`" @click="store[item.key] = 'all'">
+            <span>{{ item.label }}</span><X :size="13" />
+          </button>
         </div>
         <template v-if="viewMode === 'tasks'">
         <div v-if="canCreate" class="quick-add">
@@ -422,27 +429,26 @@ let unsubscribeTaskManagerOpen = null
 const titles = {
   abandoned: '已放弃', trash: '垃圾箱'
 }
-const categoryTitle = computed(() => {
-  if (titles[store.category]) return titles[store.category]
-  const labels = {
-    all: '全部事项',
-    today: '今天', tomorrow: '明天', recent7: '最近 7 天', overdue: '已逾期', unscheduled: '未安排',
-    mine: '我负责的', assigned: '我分配的', created: '我创建的', unassigned: '待安排',
-    todo: '待办中', doing: '进行中', paused: '已暂停', done: '已完成', review: '待我确认', risk: '有风险', waiting: '等待结果'
-  }
-  const base = store.selectedListId
-    ? (store.selectedListId === 'inbox' ? '收集箱' : store.lists.find((item) => item.id === store.selectedListId)?.name || '清单')
-    : store.category === 'all' ? '' : titles[store.category]
-  const active = [store.timeFilter, store.responsibilityFilter, store.statusFilter, store.attentionFilter]
-    .filter((value) => value !== 'all')
-    .map((value) => labels[value])
-    .filter(Boolean)
-  if (base) return [base, ...active].join(' · ')
-  return active.length ? active.join(' · ') : '全部事项'
+const filterLabels = {
+  today: '今天', tomorrow: '明天', recent7: '最近 7 天', overdue: '已逾期', unscheduled: '未安排',
+  mine: '我负责', assigned: '我分配', created: '我创建', unassigned: '待安排',
+  todo: '待办中', doing: '进行中', paused: '已暂停', done: '已完成', review: '待我确认', risk: '有风险', waiting: '等待结果'
+}
+const listName = computed(() => store.selectedListId === 'inbox' ? '未分组'
+  : store.lists.find(item => item.id === store.selectedListId)?.name || '分组')
+const categoryTitle = computed(() => titles[store.category] || filterLabels[store.timeFilter]
+  || (store.selectedListId ? listName.value : secondaryFilters.value.length ? '筛选结果' : '全部事项'))
+const secondaryFilters = computed(() => {
+  const items = ['responsibilityFilter', 'statusFilter', 'attentionFilter']
+    .filter(key => store[key] !== 'all')
+    .map(key => ({ key, label: filterLabels[store[key]] }))
+  if (store.selectedListId && store.timeFilter !== 'all') items.unshift({ key: 'listFilter', label: listName.value })
+  if (titles[store.category] && store.timeFilter !== 'all') items.unshift({ key: 'timeFilter', label: filterLabels[store.timeFilter] })
+  return items
 })
 const matchedTaskCount = computed(() => store.categoryTasks.filter((task) => !task.filterContext).length)
 const showCompleted = computed(() => store.showCompleted)
-const hasActiveFilters = computed(() => [store.timeFilter, store.responsibilityFilter, store.statusFilter, store.attentionFilter].some((value) => value !== 'all'))
+const hasActiveFilters = computed(() => store.timeFilter !== 'all' || store.listFilter !== 'all' || secondaryFilters.value.length > 0)
 const overdueExpanded = computed(() => store.overdueExpandedByCategory[store.category] === true)
 const showOverdueSection = computed(() => ['today', 'tomorrow', 'recent7'].includes(store.timeFilter))
 const overdueTaskIds = computed(() => new Set(showOverdueSection.value ? store.overdueTasks.map((task) => task.id) : []))
@@ -576,6 +582,7 @@ const canCreate = computed(() => !['completed', 'abandoned', 'trash'].includes(s
 const canToggleCompleted = computed(() => !['completed', 'abandoned', 'trash'].includes(store.category) && store.statusFilter !== 'done')
 
 function clearFilters() {
+  store.listFilter = 'all'
   store.timeFilter = 'all'
   store.responsibilityFilter = 'all'
   store.statusFilter = 'all'
@@ -1072,7 +1079,6 @@ async function applySidebarDate(value) {
 function openChainForEditing({ chainId } = {}) {
   clearFilters()
   store.category = 'all'
-  store.listFilter = 'all'
   void nextTick(() => taskTree.value?.unlockChain(chainId))
   showToast('已打开完整任务链，可以拖动调整顺序')
 }
@@ -1127,14 +1133,19 @@ function showToast(message) {
 .view-switch button.active { color: #2f64d0; background: #fff; box-shadow: 0 1px 3px rgba(38,54,77,.13); font-weight: 650; }
 .header-icon { width: 32px; height: 32px; border: 0; border-radius: 5px; background: #f0f2f5; color: #667181; display: grid; place-items: center; cursor: pointer; }
 .header-icon.active { color: #245fce; background: #eaf1ff; }
-@container (max-width: 520px) {
+.filter-toggle { display: flex; align-items: center; gap: 5px; width: auto; padding: 0 9px; font-size: 12px; }
+@container (max-width: 580px) {
   .view-switch button { min-width: 32px; }
-  .view-switch button span { display: none; }
+  .view-switch button span, .filter-toggle span { display: none; }
 }
 .header-icon.syncing :deep(svg) { animation: workspace-spin .8s linear infinite; }
-.task-filters { min-height: 52px; box-sizing: border-box; padding: 8px 24px; border-bottom: 1px solid #e5e8ec; background: #fbfcfd; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.active-filters, .task-filters { flex: none; padding: 8px 16px; border-bottom: 1px solid #e5e8ec; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.active-filters button { max-width: 100%; display: flex; align-items: center; gap: 6px; padding: 5px 8px; color: #245fce; background: #edf3ff; font-size: 12px; border: 0; border-radius: 5px; }
+.active-filters button:hover { background: #dce8ff; }
+.active-filters span, .clear-filters { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-filters { min-height: 52px; background: #fbfcfd; gap: 8px 12px; }
 .task-filters label { display: inline-flex; align-items: center; gap: 6px; color: #7d8794; font-size: 11px; }
-.task-filters select { min-width: 96px; height: 29px; padding: 0 7px; border: 1px solid #dce2e9; border-radius: 5px; background: #fff; color: #4d5968; font-size: 11px; }
+.task-filters select { min-width: 86px; height: 30px; padding: 0 7px; border: 1px solid #dce2e9; border-radius: 5px; background: #fff; color: #4d5968; font-size: 12px; }
 .clear-filters { height: 29px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #376fe8; font-size: 11px; }
 .clear-filters:hover { background: #edf3ff; }
 .quick-add { min-height: 49px; padding: 7px 18px; border-bottom: 1px solid #e5e8ec; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 7px; align-items: start; color: #76808d; }
