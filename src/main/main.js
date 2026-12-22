@@ -15,6 +15,7 @@ const { OidcLogin } = require('./cloud/oidc-login');
 const CloudController = require('./cloud/cloud-controller');
 const CloudReminderInbox = require('./cloud/cloud-reminder-inbox');
 const { DesktopUpdateService } = require('./desktop-update-service');
+const { defaultCloudUrl } = require('./cloud/default-cloud');
 const crypto = require('node:crypto');
 
 const { resolveUserData, taskIdFromLink } = require('./product-branding');
@@ -144,7 +145,7 @@ class BossTodoApp {
       getClientTelemetry: () => this.windowManager.getConfig().updateTelemetryEnabled
         ? { version: app.getVersion(), platform: process.platform, arch: process.arch }
         : null,
-      defaultServerUrl: process.env.BOSSTODO_CLOUD_ORIGIN || (process.env.NODE_ENV === 'development' ? 'http://127.0.0.1:14318' : '')
+      defaultServerUrl: defaultCloudUrl()
     });
     this.updaterService = new DesktopUpdateService({
       app, dialog,

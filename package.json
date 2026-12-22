@@ -1,6 +1,6 @@
 {
   "name": "boss-todo",
-  "version": "3.0.0-dev.1",
+  "version": "3.0.0-dev.2",
   "description": "面向老板的主事项、子任务、提醒与进展管理桌面应用",
   "main": "src/main/main.js",
   "scripts": {
@@ -17,7 +17,8 @@
     "test:reminders": "node scripts/bosstodo-reminder-scheduler-regression.js",
     "test:schedule": "node scripts/bosstodo-schedule-rules-smoke.js",
     "test:responsibility": "node scripts/bosstodo-task-responsibility-smoke.cjs",
-    "test": "npm run test:branding && npm run test:pomodoro && npm run test:reminders && npm run test:schedule"
+    "test:public-cloud-default": "node scripts/bosstodo-public-cloud-default-smoke.cjs",
+    "test": "npm run test:branding && npm run test:pomodoro && npm run test:reminders && npm run test:schedule && npm run test:public-cloud-default"
   },
   "keywords": [
     "todo",
@@ -70,6 +71,30 @@
       "LICENSE",
       "NOTICE",
       "THIRD_PARTY_NOTICES.md"
+    ],
+    "extraResources": [
+      {
+        "from": "skills/ai-secretary-codex-core",
+        "to": "skills/ai-secretary-codex-core",
+        "filter": ["**/*", "!**/__pycache__/**", "!**/*.pyc"]
+      },
+      {
+        "from": "skills/bosstodo-mcp",
+        "to": "skills/bosstodo-mcp",
+        "filter": ["**/*", "!**/__pycache__/**", "!**/*.pyc"]
+      },
+      {
+        "from": "scripts/install-skills.ps1",
+        "to": "scripts/install-skills.ps1"
+      },
+      {
+        "from": "docs/AGENT-INSTALL.md",
+        "to": "docs/AGENT-INSTALL.md"
+      },
+      {
+        "from": "docs/SKILL-INVENTORY.md",
+        "to": "docs/SKILL-INVENTORY.md"
+      }
     ],
     "mac": {
       "category": "public.app-category.productivity",

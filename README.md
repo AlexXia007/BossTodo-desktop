@@ -12,9 +12,11 @@
 
 ![BossTodo真实演示工作台：会议、委派事项和客户提案集中查看](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/01-workspace-meeting.png)
 
-> 开发版 **3.0.0-dev.1** · **MIT 开源** · [完整演示与配图说明](docs/PRODUCT-STORY.md) · [开发验证](docs/VALIDATION.md)
+> 开发版 **3.0.0-dev.2** · **MIT 开源** · [安装秘书 Skills 与连接 MCP](docs/AGENT-INSTALL.md) · [完整演示与配图说明](docs/PRODUCT-STORY.md)
 >
 > 以下为虚构数据的演示。对话图来自真实模型规划回复，产品图来自实际运行的 Electron 客户端；演示使用模拟日期，不涉及真实客户和同事。
+
+Windows 安装包包含两份秘书 Skill。给 Agent 单独部署可下载 Skills 压缩包，或按 [Skill 清单](docs/SKILL-INVENTORY.md)和[安装指南](docs/AGENT-INSTALL.md)操作。
 
 ## 一小时后有会，秘书先替你留出准备时间
 
@@ -86,7 +88,13 @@
 
 完整秘书体验由 **已授权的外部 AI Agent + BossTodo 客户端 + 兼容云端/MCP 服务** 配合完成。Agent 理解交代，BossTodo 保存事项、执行提醒和记录进展。客户端本身不内置大模型，也不会自动读取微信、邮件或替你催人；回复与新承诺由你或另行授权的工具回传。
 
-当前公开仓库提供桌面端和公开同步合同。任务、子任务、联系人、日历、重复规则、提醒、进展、验收返工和专注功能已有实现；账号同步与远程 MCP 需要兼容服务。团队空间、共享清单和完整截图交办流程仍在开发范围内。
+当前公开仓库提供桌面端、两份秘书 Skills、MCP 工具合同和安装说明。任务、子任务、联系人、日历、重复规则、提醒、进展、验收返工和专注功能已有实现；账号同步与远程 MCP 需要兼容服务。团队空间、共享清单和完整截图交办流程仍在开发范围内。
+
+登录框预填公网 BossTodo 地址。当前云端发现接口声明同步协议 1，而此客户端要求协议 2；兼容服务升级前，登录会被协议校验阻止。详情见 [连接说明与兼容状态](docs/AGENT-INSTALL.md)。
+
+登录框默认预填公网 BossTodo 地址。当前云端发现接口仍声明同步协议 1，而此桌面版要求协议 2；协议校验会阻止不兼容服务完成登录和同步。升级客户端不会绕过此检查。详见 [连接说明与兼容状态](docs/AGENT-INSTALL.md#current-public-service-status)。
+
+**装好秘书的两部分：** [ai-secretary-codex-core](skills/ai-secretary-codex-core/SKILL.md) 负责理解与安排，[bosstodo-mcp](skills/bosstodo-mcp/SKILL.md) 负责连接与操作。两份 Skill 的全部引用文件随源码、Windows 安装包与[独立 Skills 压缩包](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-dev.2/BossTodo-Skills-3.0.0-dev.2.zip)提供。按[安装与 MCP 配置指南](docs/AGENT-INSTALL.md)安装后，在 Agent 中配置连接并验证。
 
 [查看三组实际AI规划、九张产品截图和演示方法 →](docs/PRODUCT-STORY.md)
 

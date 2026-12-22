@@ -76,7 +76,7 @@ function regionLabel(value) {
     <form v-if="!signedIn" class="login-form" @submit.prevent="login">
       <label for="cloud-service-url">云服务地址</label>
       <div class="login-fields">
-        <input id="cloud-service-url" v-model="serverUrl" type="url" placeholder="https://sync.example.com/bosstodo 或 http://127.0.0.1:14318" :disabled="busy" required autocomplete="url" />
+        <input id="cloud-service-url" v-model="serverUrl" type="url" placeholder="https://ai.zhongcaowa.cn/bosstodo" :disabled="busy" required autocomplete="url" />
         <button class="primary" :disabled="busy || !serverUrl.trim() || !syncConsent"><LogIn :size="16" />登录并自动同步<ExternalLink :size="12" /></button>
       </div>
       <label class="consent-label"><input v-model="syncConsent" type="checkbox" :disabled="busy" />我同意将当前账号的任务、联系人和提醒同步到这个服务</label>

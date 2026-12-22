@@ -1,5 +1,19 @@
 # Public source validation
 
+## 3.0.0-dev.2 release checks
+
+This release adds the two complete Agent Skills, the Skill installer and MCP setup guide, and the production default URL https://ai.zhongcaowa.cn/bosstodo. Development still defaults to the loopback service; explicit service configuration has priority.
+
+The reproducible release gate is scripts/verify-public-release.ps1: validate manifest/lock consistency and Skill references, test installation and conflicts in separate temporary directories, run desktop smoke tests, build the Windows NSIS installer, compare packaged Skill contents with the source, and open the packaged login settings in an isolated profile to verify the displayed default and editable service URL. It also builds a standalone Skills ZIP and checks its entry layout.
+
+The gate saves its actual result to tmp/release-dev2/windows/package-verification.json. The default login screenshot is taken from that packaged executable, not a separately fabricated settings screen.
+
+The release gate passed for 3.0.0-dev.2: both Skill metadata validators, the secretary structure check with 38 scenarios, navigation tests, isolated install/reinstall and conflict preservation, desktop smoke tests, renderer build, NSIS packaging, all 28 packaged Skill file hashes, and the real packaged login-page default/editability checks. The standalone Skill ZIP contains both complete folders and excludes Python bytecode.
+
+Public registration, successful login, live account synchronization and live MCP get_context have not been verified in this release: the public discovery endpoint advertises protocol 1 while the client requires protocol 2. The existing protocol validation is retained. Skills can be installed in advance; a working account connection additionally requires compatible server deployment.
+
+The records below describe the original 3.0.0-dev.1 source export and homepage demo, rather than a claim of new live-cloud acceptance.
+
 Source version: `3.0.0-dev.1`. Validation applies to the curated desktop source, not to a production cloud deployment.
 
 - Dependencies installed from `package-lock.json` with `npm ci --ignore-scripts`, followed by `npm run postinstall`; Electron installation and the SQLite native rebuild completed.
