@@ -99,7 +99,6 @@ function actionSummary(task) {
 function ownerLabel(task) {
   if (task.isRootEntry && task.activeChildCount && task.ownerType === 'boss') return '您盯最终结果'
   if (task.ownerType === 'boss') return '您负责'
-  if (task.ownerType === 'unassigned') return '待安排负责人'
   return task.ownerName || '已委派'
 }
 </script>

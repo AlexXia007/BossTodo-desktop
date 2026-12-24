@@ -1,4 +1,4 @@
-const PROTOCOL_VERSION = 2;
+const PROTOCOL_VERSION = 3;
 const MAX_CHANGES = 2000;
 const MAX_OPERATION_BYTES = 4 * 1024 * 1024;
 const MIN_CLIENT_VERSION = '3.0.0-dev.1';
@@ -151,7 +151,7 @@ function validateRow(name, row) {
   if (name === 'tasks') {
     requireSync(['todo', 'doing', 'paused', 'pending_review', 'done'].includes(row.status),
       'INVALID_TASK_STATE', '事项状态无效');
-    requireSync(['boss', 'contact', 'unassigned'].includes(row.owner_type),
+    requireSync(['boss', 'contact'].includes(row.owner_type),
       'INVALID_OWNER', '负责人类型无效');
     requireSync(['none', 'date', 'point', 'range'].includes(row.schedule_mode),
       'INVALID_SCHEDULE', '事项时间类型无效');

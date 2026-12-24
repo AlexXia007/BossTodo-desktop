@@ -146,7 +146,7 @@ class BossTodoRepository {
         start_at TEXT,
         end_at TEXT,
         expected_result TEXT NOT NULL DEFAULT '',
-        owner_type TEXT NOT NULL DEFAULT 'boss',
+        owner_type TEXT NOT NULL DEFAULT 'boss' CHECK (owner_type IN ('boss', 'contact')),
         owner_contact_id TEXT,
         is_required INTEGER NOT NULL DEFAULT 1,
         acceptance_required INTEGER NOT NULL DEFAULT 0,
@@ -349,13 +349,13 @@ class BossTodoRepository {
 
   async assignmentIdentity(input, actor) {
     const ownerType = input.ownerType || 'boss';
-    const contact = ownerType === 'contact' && input.ownerContactId ? await this.getContact(input.ownerContactId) : null;
+    const contact = ownerType === 'contact' ? await this.getContact(input.ownerContactId) : null;
     return {
       ownerType, ownerContactId: ownerType === 'contact' ? input.ownerContactId || null : null,
-      ownerUserId: ownerType === 'boss' ? actor.userId : ownerType === 'contact' ? (contact?.userId || input.ownerUserId || null) : null,
+      ownerUserId: ownerType === 'boss' ? actor.userId : (contact?.userId || input.ownerUserId || null),
       ownerActorId: ownerType === 'boss' ? actor.actorId : null,
-      assignedByUserId: ownerType === 'unassigned' ? null : actor.userId,
-      assignedByActorId: ownerType === 'unassigned' ? null : actor.actorId
+      assignedByUserId: actor.userId,
+      assignedByActorId: actor.actorId
     };
   }
 
@@ -455,6 +455,9 @@ class BossTodoRepository {
   }
 
   async insertTask(input = {}) {
+    const ownerType = input.ownerType || 'boss';
+    if (!['boss', 'contact'].includes(ownerType)) throw new Error('负责人类型无效');
+    if (ownerType === 'contact' && !input.ownerContactId) throw new Error('已委派事项必须选择负责人');
     const id = input.id || newId('task');
     const timestamp = nowIso();
     const listId = input.listId || DEFAULT_LIST_ID;
@@ -506,8 +509,8 @@ class BossTodoRepository {
       input.startAt || null,
       input.endAt || null,
       input.expectedResult || '',
-      input.ownerType || 'boss',
-      input.ownerContactId || null,
+      ownerType,
+      ownerType === 'contact' ? input.ownerContactId : null,
       bool(input.isRequired !== false),
       bool(input.acceptanceRequired),
       input.acceptanceStatus || 'none',
@@ -538,6 +541,11 @@ class BossTodoRepository {
   async updateTask(id, patch = {}, { rescheduleProcessedReminders = false, updateDeliveredReminderSchedule = false } = {}) {
     const current = await this.getTask(id, { includeDeleted: true });
     if (!current) throw new Error('事项不存在');
+    const ownerType = patch.ownerType ?? current.ownerType;
+    const ownerContactId = ownerType === 'contact'
+      ? (Object.hasOwn(patch, 'ownerContactId') ? patch.ownerContactId : current.ownerContactId) : null;
+    if (!['boss', 'contact'].includes(ownerType)) throw new Error('负责人类型无效');
+    if (ownerType === 'contact' && !ownerContactId) throw new Error('已委派事项必须选择负责人');
     const fields = {
       title: patch.title ?? current.title,
       detail: patch.detail ?? current.detail,
@@ -556,8 +564,8 @@ class BossTodoRepository {
       start_at: Object.prototype.hasOwnProperty.call(patch, 'startAt') ? patch.startAt : current.startAt,
       end_at: Object.prototype.hasOwnProperty.call(patch, 'endAt') ? patch.endAt : current.endAt,
       expected_result: patch.expectedResult ?? current.expectedResult,
-      owner_type: patch.ownerType ?? current.ownerType,
-      owner_contact_id: Object.prototype.hasOwnProperty.call(patch, 'ownerContactId') ? patch.ownerContactId : current.ownerContactId,
+      owner_type: ownerType,
+      owner_contact_id: ownerContactId,
       is_required: bool(patch.isRequired ?? current.isRequired),
       acceptance_required: bool(patch.acceptanceRequired ?? current.acceptanceRequired),
       acceptance_status: patch.acceptanceStatus ?? current.acceptanceStatus,
@@ -1081,10 +1089,8 @@ class BossTodoRepository {
   }
 
   async deleteContact(id) {
-    await this.db.run(
-      `UPDATE tasks SET owner_contact_id = NULL,
-        owner_type = CASE WHEN owner_type = 'contact' THEN 'unassigned' ELSE owner_type END,
-        updated_at = ? WHERE owner_contact_id = ?`, nowIso(), id);
+    const tasks = await this.db.all('SELECT id FROM tasks WHERE owner_contact_id = ?', id);
+    for (const task of tasks) await this.updateTask(task.id, { ownerType: 'boss', ownerContactId: null });
     await this.db.run('DELETE FROM contacts WHERE id = ?', id);
   }
 

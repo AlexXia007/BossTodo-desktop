@@ -354,7 +354,6 @@ function expandTitle(task) {
 }
 function ownerLabel(task) {
   if (task.ownerType === 'contact') return store.contacts.find((contact) => contact.id === task.ownerContactId)?.name || task.ownerName || '已委派'
-  if (task.ownerType === 'unassigned') return '待安排'
   return '我负责'
 }
 function participantLabels(task) {

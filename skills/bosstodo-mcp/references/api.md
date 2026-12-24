@@ -40,7 +40,7 @@
 
 - 主任务没有 `parentKey`；子任务用 `parentKey` 引用同计划父任务 key，前置用 `dependsOn`。已有变更放 `actions`。
 - 联系人每人有唯一 `key/name/relationType`；修改已有联系人再提供真实 `id`。同计划可引用联系人 key，计划外只能用回读真实 ID。
-- `ownerType: contact` 必须有真实联系人；不能把姓名或自造 ID 充当负责人。
+- `ownerType` 仅为 `boss` 或 `contact`，省略时默认 `boss`。`contact` 必须有真实联系人；不能把姓名或自造 ID 充当负责人。修改标题、时间、状态而未传负责人字段时保留原责任关系。
 - 时间模式互斥：`none` 无时间；`date` 仅 dueAt 为 YYYY-MM-DD；`point` 仅 dueAt 为带时区时间点；`range` 仅 startAt/endAt，dueAt 省略或 null。
 - 提醒用 `beforeMinutes` 或 `remindAt` 二选一。当前 kind 为 `do/follow_up/waiting_reply/review`；会议准备与入场使用 do。默认会议两条分别 30、5，由服务端 `schedulePreview` 计算，不创建已过时点。
 - `message/reason/nextAction` 说明提醒用途；不要传当前合同不支持的 `suggestedFollowups` 或 `meeting/risk` 枚举。

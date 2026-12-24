@@ -229,7 +229,6 @@ function statusLabel(task) {
 }
 
 function ownerLabel(task) {
-  if (task.ownerType === 'unassigned') return '待安排'
   return ownerDisplayName(task) || '我'
 }
 

@@ -1,5 +1,13 @@
 # Public source validation
 
+## Current development source: owner defaults and navigation
+
+The current source uses sync protocol 3 / @bosstodo/sync-contract 3.0.0. Responsibility accepts only boss or contact; omitted owners default to boss, including children. Existing delegated ownership survives ordinary edits and hierarchy moves. Deleting a contact explicitly returns its assigned tasks to boss with identity events. Multi-person rework with no unique prior deliverer stays with boss and keeps its attention flag. These changes require a matching server and do not upgrade an existing database or production deployment.
+
+Navigation starts without responsibility or time restrictions and shows unfinished tasks by default; completed visibility remains a separate explicit control. The optional status sidebar contains todo, doing and done. Pause/resume remains a task action, outside the navigation. Yesterday, the day after tomorrow and a configurable 1–90 calendar-day window can be added; the window includes today. Hiding a shortcut does not hide an active filter.
+
+The source checks are scripts/bosstodo-task-responsibility-smoke.cjs, scripts/bosstodo-time-filter-smoke.cjs and scripts/bosstodo-sidebar-e2e.cjs, supplemented by the core, sync foundation, detail and pane interaction checks. The dev.2 release below is a historical binary and does not contain these new source changes.
+
 ## 3.0.0-dev.2 release checks
 
 This release adds the two complete Agent Skills, the Skill installer and MCP setup guide, and the production default URL https://ai.zhongcaowa.cn/bosstodo. Development still defaults to the loopback service; explicit service configuration has priority.

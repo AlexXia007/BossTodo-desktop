@@ -24,7 +24,7 @@ Codex 的理解、草稿和对话上下文不等于已落库。只有老板确�
 - `parentTaskId`：子任务归属；主事项的最终结果保留在根任务。
 - `dependencyIds` / `dependsOn`：前置事项；未完成前锁定后续事项。
 - `detailMode: text|checklist`：详情的展示方式；清单项不是子任务。
-- `ownerType: boss|contact|unassigned`：责任关系；联系人负责人必须有真实 `ownerContactId`。
+- `ownerType: boss|contact`：责任关系；未指定时默认老板本人，联系人负责人必须有真实 `ownerContactId`。老板负责时 `ownerContactId` 为空，不保存无负责人类型。子任务默认同样归老板，移动层级不改变原责任人。
 - `participantIds`：知情人、协作人或沟通对象，不等于负责人。
 
 ## 责任与验收

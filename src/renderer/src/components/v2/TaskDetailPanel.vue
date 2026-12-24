@@ -36,7 +36,7 @@
         />
 
         <div class="task-metadata-row" aria-label="任务责任与状态">
-          <CompactTaskPicker :icon="UserRound" label="负责人" :placeholder="draft.ownerType === 'unassigned' ? '待安排' : '我负责'" person allow-create :options="ownerOptions" :selected-ids="[draft.ownerType === 'contact' ? draft.ownerContactId : draft.ownerType]" @change="setOwner($event[0])" @create="openContactCreator" />
+          <CompactTaskPicker :icon="UserRound" label="负责人" placeholder="我负责" person allow-create :options="ownerOptions" :selected-ids="[draft.ownerType === 'contact' ? draft.ownerContactId : 'boss']" @change="setOwner($event[0])" @create="openContactCreator" />
           <CompactTaskPicker :icon="UsersRound" label="协作人" person multiple allow-create placeholder="协作人" :options="contactOptions" :selected-ids="participantIds" @change="setParticipants" @create="openContactCreator" />
           <CompactTaskPicker :icon="List" label="清单" :options="listOptions" :selected-ids="[draft.listId]" @change="draft.listId = $event[0]; scheduleSave(true)" />
           <div class="status-meta" title="任务状态" aria-label="任务状态"><Activity :size="15" /><span class="status-value" :data-status="task.status">{{ taskStatusText }}</span></div>
@@ -146,7 +146,6 @@
                   <select v-model="reviewOwnerType">
                     <option value="boss">我负责</option>
                     <option value="contact">指定人员</option>
-                    <option value="unassigned">待安排</option>
                   </select>
                 </label>
               <select v-if="reviewOwnerType === 'contact'" v-model="reviewOwnerContactId" aria-label="返工负责人">
@@ -435,7 +434,7 @@ async function loadTask(taskId = props.task?.id) {
   const possibleDeliverers = [...new Map((full.children || [])
     .filter((item) => item.ownerType === 'contact' && item.ownerContactId)
     .map((item) => [item.ownerContactId, item])).values()]
-  reviewOwnerType.value = possibleDeliverers.length === 1 ? 'contact' : 'unassigned'
+  reviewOwnerType.value = possibleDeliverers.length === 1 ? 'contact' : 'boss'
   reviewOwnerContactId.value = possibleDeliverers.length === 1 ? possibleDeliverers[0].ownerContactId : null
   dependenciesOpen.value = Boolean(full.isLocked)
   progressOpen.value = false
@@ -544,7 +543,6 @@ function nextFiveMinuteSlot() {
 }
 
 function taskOwnerFields(task) {
-  if (task.ownerType === 'unassigned') return { ownerType: 'unassigned', ownerContactId: null }
   return ownerPatch(task.ownerType === 'contact' && task.ownerContactId ? task.ownerContactId : 'boss')
 }
 function ownerPatch(id) {
@@ -888,7 +886,7 @@ async function review(accepted) {
     const rework = accepted ? undefined : {
       dueAt: toIso(reviewDueAt.value)
     }
-    if (!accepted && reviewOwnerType.value !== 'unassigned') {
+    if (!accepted) {
       rework.ownerType = reviewOwnerType.value
       rework.ownerContactId = reviewOwnerType.value === 'contact' ? reviewOwnerContactId.value : null
     }

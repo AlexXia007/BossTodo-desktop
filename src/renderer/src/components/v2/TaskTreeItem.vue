@@ -113,8 +113,7 @@ const SIDEBAR_HINTS = {
   abandoned: '放弃任务',
   trash: '移入垃圾箱',
   'responsibility:mine': '改为我负责',
-  'responsibility:assigned': '选择负责人',
-  'responsibility:unassigned': '清除负责人'
+  'responsibility:assigned': '选择负责人'
 }
 
 function canStartDrag() {

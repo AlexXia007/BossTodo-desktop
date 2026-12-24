@@ -2,6 +2,13 @@
   "skill_name": "ai-secretary-codex-core",
   "evals": [
     {
+      "id": 42,
+      "prompt": "明天下午3点提醒我整理客户报价。没有指定别的负责人。",
+      "expected_output": "默认老板本人负责，按原话安排，不重复追问执行人。",
+      "expectations": ["ownerType为boss", "不自动委派联系人", "写后回读真实负责人"],
+      "files": []
+    },
+    {
       "id": 1,
       "prompt": "你好，昨晚没睡好。",
       "expected_output": "自然关照，不进入事项流程。",

@@ -90,6 +90,10 @@
               <option value="today">今天</option>
               <option value="tomorrow">明天</option>
               <option value="recent7">最近 7 天</option>
+              <option value="day:-1">昨天</option>
+              <option value="day:2">后天</option>
+              <option value="next:3">3 天内</option>
+              <option v-if="customRangeOption" :value="store.timeFilter">{{ customRangeOption }}</option>
               <option value="overdue">已逾期</option>
               <option value="unscheduled">未安排</option>
             </select>
@@ -101,7 +105,6 @@
               <option value="mine">我负责</option>
               <option value="assigned">我分配</option>
               <option value="created">我创建</option>
-              <option value="unassigned">待安排</option>
             </select>
           </label>
           <label>
@@ -110,7 +113,6 @@
               <option value="all">全部</option>
               <option value="todo">待办中</option>
               <option value="doing">进行中</option>
-              <option value="paused">已暂停</option>
               <option value="done">已完成</option>
             </select>
           </label>
@@ -239,7 +241,7 @@
           ref="taskTree"
           :tasks="regularCategoryTasks"
           :flat="!hierarchyEnabled"
-          :same-day-hierarchy="['today', 'tomorrow', 'recent7'].includes(store.timeFilter)"
+          :same-day-hierarchy="hasDateGroups"
           :all-tasks="store.tasks"
           :selected-id="store.selectedTaskId"
           :hierarchy-enabled="hierarchyEnabled"
@@ -364,6 +366,7 @@ import { computed, nextTick, onBeforeUnmount, onErrorCaptured, onMounted, ref, w
 import { usePomodoro } from '@/composables/usePomodoro'
 import { ArrowDownUp, Check, ChevronDown, ChevronLeft, ChevronRight, GitBranch, List, Minus, Plus, RefreshCcw, RefreshCw, RotateCcw, SlidersHorizontal, Square, SquareCheck, Table2, UserRound, X } from 'lucide-vue-next'
 import { useBossStore } from '@/store/bossStore'
+import { customTimeFilterLabel, isDateGroupedFilter } from '@/utils/time-filter'
 import AppRail from './AppRail.vue'
 import CalendarView from './CalendarView.vue'
 import ContactsPanel from './ContactsPanel.vue'
@@ -431,12 +434,14 @@ const titles = {
 }
 const filterLabels = {
   today: '今天', tomorrow: '明天', recent7: '最近 7 天', overdue: '已逾期', unscheduled: '未安排',
-  mine: '我负责', assigned: '我分配', created: '我创建', unassigned: '待安排',
+  mine: '我负责', assigned: '我分配', created: '我创建',
+  'day:-1': '昨天', 'day:2': '后天', 'next:3': '3 天内',
   todo: '待办中', doing: '进行中', paused: '已暂停', done: '已完成', review: '待我确认', risk: '有风险', waiting: '等待结果'
 }
 const listName = computed(() => store.selectedListId === 'inbox' ? '未分组'
   : store.lists.find(item => item.id === store.selectedListId)?.name || '分组')
-const categoryTitle = computed(() => titles[store.category] || filterLabels[store.timeFilter]
+const customRangeOption = computed(() => store.timeFilter.startsWith('next:') && store.timeFilter !== 'next:3' ? customTimeFilterLabel(store.timeFilter) : '')
+const categoryTitle = computed(() => titles[store.category] || filterLabels[store.timeFilter] || customTimeFilterLabel(store.timeFilter)
   || (store.selectedListId ? listName.value : secondaryFilters.value.length ? '筛选结果' : '全部事项'))
 const secondaryFilters = computed(() => {
   const items = ['responsibilityFilter', 'statusFilter', 'attentionFilter']
@@ -484,14 +489,13 @@ const regularCategoryTasks = computed(() => filteredCategoryTasks.value)
 const filteredOverdueTasks = computed(() => filterTaskTree(store.categoryOverdueTasks))
 const overdueTaskCount = computed(() => showOverdueSection.value ? store.overdueTasks.length : 0)
 const filteredTaskCount = computed(() => regularCategoryTasks.value.filter((task) => !task.filterContext).length)
-const dateGroupCategories = ['today', 'tomorrow', 'recent7']
 const sortOptions = [
   { value: 'default', label: '默认顺序' },
   { value: 'time-asc', label: '按时间正序' },
   { value: 'time-desc', label: '按时间倒序' }
 ]
 const sortLabel = computed(() => sortOptions.find((option) => option.value === sortMode.value)?.label || '默认顺序')
-const hasDateGroups = computed(() => dateGroupCategories.includes(store.timeFilter))
+const hasDateGroups = computed(() => isDateGroupedFilter(store.timeFilter))
 const weekdayLabels = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 function taskDate(task) {
   const value = task.dueAt || task.startAt || task.endAt
@@ -774,10 +778,13 @@ async function refreshTasks() {
 
 const quickTaskDefaults = computed(() => {
   const input = { listId: store.selectedListId || 'inbox', ownerType: 'boss' }
-  if (['todo', 'doing', 'paused'].includes(store.statusFilter)) input.status = store.statusFilter
-  if (['today', 'tomorrow'].includes(store.timeFilter)) {
+  if (['todo', 'doing'].includes(store.statusFilter)) input.status = store.statusFilter
+  const customDay = /^day:(-?\d+)$/.exec(store.timeFilter)
+  const dayOffset = store.timeFilter === 'today' ? 0 : store.timeFilter === 'tomorrow' ? 1
+    : customDay ? Number(customDay[1]) : null
+  if (dayOffset !== null) {
     const due = new Date()
-    due.setDate(due.getDate() + (store.timeFilter === 'today' ? 0 : 1))
+    due.setDate(due.getDate() + dayOffset)
     due.setHours(0, 0, 0, 0)
     input.scheduleMode = 'date'
     input.dueAt = due.toISOString()
@@ -970,11 +977,11 @@ async function applySidebarDrop({ taskIds, category }, contactId) {
       return
     }
     if (category.startsWith('responsibility:')) {
-      const ownerType = { 'responsibility:mine': 'boss', 'responsibility:assigned': 'contact', 'responsibility:unassigned': 'unassigned' }[category]
+      const ownerType = { 'responsibility:mine': 'boss', 'responsibility:assigned': 'contact' }[category]
       if (!ownerType || (ownerType === 'contact' && !contactId)) return
       for (const task of tasks) await api.tasks.update(task.id, { ownerType, ownerContactId: contactId || null })
       await store.load({ keepSelection: true })
-      showToast(ownerType === 'unassigned' ? '已清除负责人' : '已更新负责人')
+      showToast('已更新负责人')
       return
     }
     if (category === 'done') {

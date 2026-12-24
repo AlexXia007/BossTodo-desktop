@@ -50,9 +50,16 @@
         <SlidersHorizontal :size="15" />自定义导航
       </button>
       <div id="sidebar-layout" popover aria-label="自定义导航">
-        <label v-for="option in options" :key="option.key">
+        <label><input v-model="layout.status" type="checkbox" />任务状态</label>
+        <span class="layout-heading">更多责任视图</span>
+        <label v-for="option in responsibilityOptions" :key="option.key">
           <input v-model="layout[option.key]" type="checkbox" />{{ option.label }}
         </label>
+        <span class="layout-heading">时间快捷入口</span>
+        <label v-for="option in timeOptions" :key="option.key">
+          <input v-model="layout[option.key]" type="checkbox" />{{ option.label }}
+        </label>
+        <label class="days-option"><span>天数（含今天）</span><input v-model.number="layout.nextDays" type="number" min="1" max="90" step="1" aria-label="时间范围天数" /></label>
       </div>
     </div>
   </aside>
@@ -61,10 +68,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import {
-  Archive, CalendarDays, Check, ChevronDown, CirclePause, Inbox, ListTodo,
+  Archive, CalendarDays, Check, ChevronDown, Inbox, ListTodo,
   PlayCircle, Plus, SlidersHorizontal, Sun, Sunrise, Trash2, UserRound, Send, SquarePen
 } from 'lucide-vue-next'
 import { useBossStore } from '@/store/bossStore'
+import { customTimeFilterRange } from '@/utils/time-filter'
 
 const props = defineProps({ hasActiveFilters: Boolean })
 const emit = defineEmits(['clear-filters'])
@@ -73,47 +81,52 @@ const api = window.bosstodo
 const showAdd = ref(false)
 const archiveOpen = ref(false)
 const newListName = ref('')
-const options = [
+const responsibilityOptions = [
   { key: 'owners', label: '我负责、我分配' },
-  { key: 'moreOwners', label: '我创建、待安排' },
-  { key: 'status', label: '任务状态' }
+  { key: 'moreOwners', label: '我创建' }
 ]
+const nextDays = computed(() => Number.isInteger(layout.value.nextDays) && layout.value.nextDays >= 1 && layout.value.nextDays <= 90 ? layout.value.nextDays : 3)
+const timeOptions = computed(() => [
+  { key: 'yesterday', label: '昨天', id: 'day:-1', icon: CalendarDays },
+  { key: 'dayAfterTomorrow', label: '后天', id: 'day:2', icon: CalendarDays },
+  { key: 'next', label: `${nextDays.value} 天内`, id: `next:${nextDays.value}`, icon: CalendarDays }
+])
 const layoutKey = 'bosstodo:sidebar-layout:v1'
-const layout = ref({ owners: true, moreOwners: false, status: false })
+const layout = ref({ status: false, owners: true, moreOwners: false, yesterday: false, dayAfterTomorrow: false, next: false, nextDays: 3 })
 try {
   const saved = JSON.parse(localStorage.getItem(layoutKey))
-  for (const { key } of options) {
+  for (const key of ['status', 'owners', 'moreOwners', 'yesterday', 'dayAfterTomorrow', 'next']) {
     if (typeof saved?.[key] === 'boolean') layout.value[key] = saved[key]
   }
+  if (Number.isInteger(saved?.nextDays) && saved.nextDays >= 1 && saved.nextDays <= 90) layout.value.nextDays = saved.nextDays
 } catch { /* Use the default layout when storage is unavailable. */ }
 watch(layout, value => {
   try { localStorage.setItem(layoutKey, JSON.stringify(value)) } catch { /* Keep the layout in memory. */ }
 }, { deep: true })
 
-const primary = [
+const primary = computed(() => [
   { id: 'unscheduled', label: '收集箱', icon: Inbox },
   { id: 'today', label: '今天', icon: Sun },
   { id: 'tomorrow', label: '明天', icon: Sunrise },
+  ...timeOptions.value.filter(item => layout.value[item.key]),
   { id: 'recent7', label: '最近 7 天', icon: CalendarDays },
   { id: 'all', label: '全部', icon: ListTodo }
-]
+])
 const status = [
   { id: 'todo', label: '待办中', icon: ListTodo },
   { id: 'doing', label: '进行中', icon: PlayCircle },
-  { id: 'paused', label: '已暂停', icon: CirclePause },
   { id: 'done', label: '已完成', icon: Check }
 ]
 const ownerOptions = [
   { id: 'mine', label: '我负责', icon: UserRound, group: 'owners' },
   { id: 'assigned', label: '我分配', icon: Send, group: 'owners' },
-  { id: 'created', label: '我创建', icon: SquarePen, group: 'moreOwners' },
-  { id: 'unassigned', label: '待安排', icon: UserRound, group: 'moreOwners' }
+  { id: 'created', label: '我创建', icon: SquarePen, group: 'moreOwners' }
 ]
 const responsibility = computed(() => ownerOptions.filter(item => layout.value[item.group]))
 // Keep hidden shortcuts available as drop targets without moving the normal navigation rows.
 const dragActions = computed(() => [
   ...ownerOptions.filter(item => !layout.value[item.group] && responsibilityDropCategory(item.id))
-    .map(item => ({ label: item.id === 'unassigned' ? '清除负责人' : item.label, drop: responsibilityDropCategory(item.id) })),
+    .map(item => ({ label: item.label, drop: responsibilityDropCategory(item.id) })),
   ...(layout.value.status ? [] : status.map(item => ({ label: item.label, drop: statusDropCategory(item.id) })))
 ])
 const archive = [
@@ -156,12 +169,20 @@ function timeDropCategory(id) {
   return ({ today: 'today', tomorrow: 'tomorrow', recent7: 'recent7', unscheduled: 'inbox' })[id]
 }
 function statusDropCategory(id) {
-  return ({ todo: 'planned', doing: 'doing', paused: 'paused', done: 'done' })[id]
+  return ({ todo: 'planned', doing: 'doing', done: 'done' })[id]
 }
 function responsibilityDropCategory(id) {
-  return ['mine', 'assigned', 'unassigned'].includes(id) ? `responsibility:${id}` : undefined
+  return ['mine', 'assigned'].includes(id) ? `responsibility:${id}` : undefined
 }
 function count(id) {
+  const customRange = customTimeFilterRange(id)
+  if (customRange) {
+    const active = store.tasks.filter(task => !task.isDeleted && !task.isAbandoned && task.status !== 'done')
+    return active.filter(task => {
+      const due = task.dueAt ? new Date(task.dueAt) : null
+      return due && due >= customRange.start && due <= customRange.end
+    }).length || ''
+  }
   const value = store.counts[({ recent7: 'week', todo: 'planned', done: 'completed', unscheduled: 'inbox' })[id] || id]
   return value === 0 ? '' : value
 }
@@ -203,8 +224,11 @@ button.active small { color: inherit; }
 .layout-toggle { anchor-name: --sidebar-layout; width: 100%; display: flex; align-items: center; gap: 10px; height: 34px; color: #606f83; font-size: 12px; padding: 0 11px; }
 #sidebar-layout { position: fixed; position-anchor: --sidebar-layout; inset: auto; left: anchor(left); bottom: calc(anchor(top) + 6px); min-width: 174px; margin: 0; padding: 6px; border: 1px solid #dce2e9; border-radius: 8px; color: #384454; box-shadow: 0 6px 20px #22334a1c; }
 #sidebar-layout label { display: flex; gap: 10px; padding: 9px; align-items: center; font-size: 13px; border-radius: 5px; cursor: pointer; }
+#sidebar-layout .layout-heading { display: block; padding: 6px 9px 2px; color: #7b8798; font-size: 11px; }
 #sidebar-layout label:hover { background: #f2f5fa; }
 #sidebar-layout input { margin: 0; accent-color: #376fe8; cursor: pointer; }
+#sidebar-layout .days-option { justify-content: space-between; color: #637085; font-size: 12px; }
+#sidebar-layout input[type=number] { width: 55px; padding: 3px; border: 1px solid #cbd4df; border-radius: 4px; color: #384454; }
 .drag-actions { display: none; grid-template-columns: 1fr 1fr; gap: 4px; padding: 6px 0; font-size: 12px; text-align: center; }
 body.task-pointer-dragging .drag-actions { display: grid; }
 body.task-pointer-dragging .customize { display: none; }

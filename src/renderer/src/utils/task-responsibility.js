@@ -8,6 +8,5 @@ export function matchesResponsibility(task, category, actor = {}) {
   if (category === 'responsibility:assigned') return task.ownerType === 'contact'
     && !isMe(task.ownerUserId, task.ownerActorId) && isMe(task.assignedByUserId, task.assignedByActorId)
   if (category === 'responsibility:created') return isMe(task.creatorUserId, task.creatorActorId)
-  if (category === 'responsibility:unassigned') return task.ownerType === 'unassigned' || !task.ownerType
   return false
 }

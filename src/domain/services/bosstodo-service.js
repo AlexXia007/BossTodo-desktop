@@ -274,10 +274,7 @@ class BossTodoService {
       throw new Error('已委派事项必须选择负责人');
     }
     validateReminderKinds(input.reminders, input);
-    const parent = input.parentTaskId
-      ? await this.repository.getTask(input.parentTaskId, { includeDeleted: true })
-      : null;
-    const taskInput = this.inheritParentOwner(input, parent);
+    const taskInput = input;
     const prepared = this.prepareTaskInput(taskInput);
     const task = await this.repository.insertTask({
       ...prepared,
@@ -289,15 +286,6 @@ class BossTodoService {
       await this.repository.appendEvent(task.parentTaskId, 'child_added', `新增子任务：${task.title}`, { childTaskId: task.id });
     }
     return task;
-  }
-
-  inheritParentOwner(input = {}, parent = null) {
-    if (!parent || (input.ownerType && input.ownerType !== 'unassigned')) return input;
-    return {
-      ...input,
-      ownerType: parent.ownerType || 'boss',
-      ownerContactId: parent.ownerType === 'contact' ? parent.ownerContactId : null
-    };
   }
 
   prepareTaskInput(input = {}, fallback = {}) {
@@ -352,7 +340,7 @@ class BossTodoService {
       const pendingDependencies = [];
       const createChildren = async (children, parentTask) => {
         for (const child of children || []) {
-          const childInput = this.inheritParentOwner(child, parentTask);
+          const childInput = child;
           const preparedChild = this.prepareTaskInput(childInput);
           const created = await this.repository.insertTask({
             ...preparedChild,
@@ -458,7 +446,6 @@ class BossTodoService {
     const targetListId = listId || (parentTaskId
       ? tasks.find((item) => item.id === parentTaskId)?.listId
       : task.listId) || BossTodoRepository.DEFAULT_LIST_ID;
-    const targetParent = parentTaskId ? tasks.find((item) => item.id === parentTaskId) : null;
     const siblings = orderedIds?.length
       ? orderedIds
       : tasks
@@ -467,12 +454,6 @@ class BossTodoService {
         .map((item) => item.id)
         .concat(taskId);
     await this.repository.reorderSiblings(parentTaskId, targetListId, siblings);
-    if (targetParent && task.ownerType === 'unassigned') {
-      await this.repository.updateTask(taskId, {
-        ownerType: targetParent.ownerType || 'boss',
-        ownerContactId: targetParent.ownerType === 'contact' ? targetParent.ownerContactId : null
-      });
-    }
     for (const descendantId of descendants) {
       await this.repository.updateTask(descendantId, { listId: targetListId });
     }
@@ -943,7 +924,10 @@ class BossTodoService {
       .map((child) => [child.ownerContactId, child])).values()];
     // 只有一个明确的交付人时才给出建议；多人参与时不能静默把返工派错人。
     const inferredDeliverer = deliverers.length === 1 ? deliverers[0] : null;
-    const reworkHasResolvedContact = Boolean(reworkInput.ownerContactId || inferredDeliverer?.ownerContactId);
+    const reworkOwnerType = reworkInput.ownerType || inferredDeliverer?.ownerType || 'boss';
+    const reworkOwnerContactId = reworkOwnerType === 'contact'
+      ? (reworkInput.ownerContactId || inferredDeliverer?.ownerContactId) : null;
+    const reworkHasResolvedContact = Boolean(reworkOwnerContactId);
     const safeReworkReminders = reworkReminders.map((item) => (
       !reworkHasResolvedContact && ['follow_up', 'waiting_reply'].includes(item.kind)
         ? { ...item, kind: 'do' }
@@ -956,12 +940,8 @@ class BossTodoService {
       title: reworkInput.title || (note ? `按审核意见修改：${note}` : '按审核意见修改'),
       parentTaskId: id,
       listId: task.listId,
-      ownerType: reworkInput.ownerType
-        || inferredDeliverer?.ownerType
-        || (deliverers.length > 1 ? 'unassigned' : 'boss'),
-      ownerContactId: Object.prototype.hasOwnProperty.call(reworkInput, 'ownerContactId')
-        ? reworkInput.ownerContactId
-        : inferredDeliverer?.ownerContactId || null,
+      ownerType: reworkOwnerType,
+      ownerContactId: reworkOwnerContactId,
       participants: normalizeParticipants(reworkInput),
       dueAt: reworkDueAt,
       reminders: safeReworkReminders,

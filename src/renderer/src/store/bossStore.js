@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { isTaskBeforeToday } from '@/utils/schedule-time'
 import { matchesResponsibility } from '@/utils/task-responsibility'
+import { customTimeFilterRange } from '@/utils/time-filter'
 
 function dayRange(offset = 0) {
   const start = new Date()
@@ -33,6 +34,8 @@ function matchesTimeFilter(task, filter, ranges, now) {
   if (filter === 'recent7') return due && due >= start && due <= weekEnd
   if (filter === 'overdue') return isTaskBeforeToday(task, now)
   if (filter === 'unscheduled') return !taskHasSchedule(task)
+  const customRange = customTimeFilterRange(filter, now)
+  if (customRange) return Boolean(due && due >= customRange.start && due <= customRange.end)
   return true
 }
 
@@ -184,7 +187,7 @@ export const useBossStore = defineStore('bosstodo', {
     counts: (state) => state.snapshot.counts,
     responsibilityCounts(state) {
       const active = state.snapshot.tasks.filter(task => !task.isDeleted && !task.isAbandoned && task.status !== 'done')
-      return Object.fromEntries(['all', 'mine', 'assigned', 'created', 'unassigned'].map(key => [
+      return Object.fromEntries(['all', 'mine', 'assigned', 'created'].map(key => [
         `responsibility:${key}`, active.filter(task => matchesResponsibility(task, `responsibility:${key}`, state.snapshot.currentActor)).length
       ]))
     },
