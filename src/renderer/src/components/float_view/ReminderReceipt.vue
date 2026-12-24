@@ -1,18 +1,16 @@
 <template>
-  <section class="receipt" role="status">
-    <span class="icon"><Check :size="18" /></span>
-    <div><strong>秘书已记下</strong><p>{{ text }}</p></div>
+  <section class="receipt" role="status" aria-live="polite">
+    <span class="icon"><Check :size="20" /></span>
+    <div><strong>{{ receipt.title }}</strong><p v-if="receipt.detail">{{ receipt.detail }}</p></div>
   </section>
 </template>
-
 <script setup>
 import { Check } from 'lucide-vue-next'
-defineProps({ text: { type: String, required: true } })
+defineProps({ receipt: { type: Object, required: true } })
 </script>
-
 <style scoped>
-.receipt { min-height: 180px; display: grid; grid-template-columns: 38px 1fr; gap: 13px; align-content: center; padding: 24px 8px; }
-.icon { width: 38px; height: 38px; display: grid; place-items: center; color: #dffff3; background: #26795f; border-radius: 50%; }
-strong { display: block; color: #285e4c; font-size: 15px; }
-p { margin: 8px 0 0; color: #465c53; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.receipt { min-height: 112px; display: flex; gap: 13px; align-items: center; padding: 18px 0 24px; }
+.icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; color: #24735b; background: #eaf5ef; border-radius: 50%; }
+strong { display: block; color: #285e4c; font-size: 16px; line-height: 1.5; font-weight: 650; }
+p { margin: 5px 0 0; color: #556478; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
 </style>

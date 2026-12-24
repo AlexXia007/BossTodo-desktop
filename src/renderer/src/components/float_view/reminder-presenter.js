@@ -1,26 +1,26 @@
 const ACTIONS = {
   start: { label: '开始处理', tone: 'primary', immediate: true },
-  complete: { label: '标记完成', tone: 'primary', immediate: true },
-  result_received: { label: '结果已确认', tone: 'primary', immediate: true },
-  asked_waiting: { label: '已跟进，等结果', tone: 'primary', step: 'followup' },
+  complete: { label: '已完成', tone: 'primary', immediate: true },
+  result_received: { label: '结果已确认，完成', tone: 'primary', immediate: true },
+  asked_waiting: { label: '已联系，等回复', tone: 'primary', step: 'followup' },
   continue_waiting: { label: '继续等待', tone: 'secondary', step: 'followup' },
-  reply_received: { label: '已有回复', tone: 'primary', step: 'reply' },
+  reply_received: { label: '记下回复', tone: 'primary', step: 'reply' },
   accept: { label: '验收通过', tone: 'primary', immediate: true },
   reject: { label: '退回修改', tone: 'secondary', step: 'reject' },
   meeting_ready: { label: '准备好了', tone: 'primary', immediate: true },
-  open_task: { label: '打开事项', tone: 'primary', immediate: true },
+  open_task: { label: '查看事项', tone: 'primary', immediate: true },
   defer: { label: '稍后提醒', tone: 'secondary', step: 'followup' },
-  record_feedback: { label: '情况有变化', tone: 'secondary', step: 'feedback' },
-  skip_without_followup: { label: '稍后处理', tone: 'quiet', step: 'skip' }
+  record_feedback: { label: '记录新情况', tone: 'secondary', step: 'feedback' },
+  skip_without_followup: { label: '结束本次提醒', tone: 'quiet', step: 'skip' }
 }
 
 const ACTIONS_BY_KIND = {
-  do: ['start', 'complete', 'defer'],
-  follow_up: ['asked_waiting', 'result_received', 'skip_without_followup'],
+  do: ['start', 'defer', 'complete'],
+  follow_up: ['asked_waiting', 'defer', 'result_received', 'skip_without_followup'],
   waiting_reply: ['reply_received', 'continue_waiting', 'record_feedback'],
   review: ['accept', 'reject', 'record_feedback'],
   risk: ['open_task', 'defer', 'record_feedback'],
-  meeting: ['meeting_ready', 'open_task', 'defer']
+  meeting: ['meeting_ready', 'defer']
 }
 
 export function reminderKind(reminder = {}) {
@@ -37,7 +37,10 @@ function hasContactEvidence(reminder = {}) {
 }
 
 export function reminderActions(reminder = {}) {
-  return ACTIONS_BY_KIND[reminderKind(reminder)].map((name, index) => ({
+  const kind = reminderKind(reminder)
+  const names = kind === 'do' && reminder.taskStatus === 'doing'
+    ? ['complete', 'defer'] : ACTIONS_BY_KIND[kind]
+  return names.map((name, index) => ({
     name,
     ...ACTIONS[name],
     tone: index === 0 ? 'primary' : index === 1 ? 'secondary' : 'quiet'
@@ -45,19 +48,19 @@ export function reminderActions(reminder = {}) {
 }
 
 const kindLabels = { do: '任务提醒', follow_up: '跟进提醒', waiting_reply: '等待回复', review: '验收提醒', risk: '风险提醒', meeting: '会前提醒' }
-const genericCopy = new Set(['任务到点，需要您处理', '处理或确认该事项', '这件事的明确结果', '确认对方回复和下一步',
-  '按任务时间提醒您处理该事项', '这件事当前需要推进，不能只停留在任务列表里'])
 const key = (text) => String(text || '').trim().replace(/[。.!！]+$/u, '')
+const genericCopy = new Set(['任务到点，需要您处理', '处理或确认该事项', '这件事的明确结果', '确认对方回复和下一步',
+  '按任务时间提醒您处理该事项', '这件事当前需要推进，不能只停留在任务列表里'].map(key))
 
 export function reminderCopy(reminder = {}) {
-  const seen = new Set([...genericCopy, '', key(reminder.title), key(reminder.detail),
-    ...(reminder.detailItems || []).map((item) => key(item.text))])
+  const seen = new Set([...genericCopy, '', key(reminder.title)])
   const specific = (...values) => values.find((value) => !seen.has(key(value)))?.trim() || ''
   const goal = specific(reminder.nextAction, reminder.expectedResult)
   seen.add(key(goal))
   const kind = reminderKind(reminder)
   const reason = kind === 'do' && ['follow_up', 'waiting_reply'].includes(reminder.kind) ? '' : specific(reminder.reason, reminder.message)
-  return { label: kindLabels[kind], goal, reason }
+  return { label: kindLabels[kind], goal, reason, owner: reminder.ownerType === 'contact'
+    && reminder.ownerName ? `${reminder.ownerName}负责` : '' }
 }
 
 export function reminderTiming(reminder) {
@@ -72,22 +75,17 @@ export function reminderTiming(reminder) {
   return `${day} ${time}${lead}`
 }
 
-export function defaultFollowupOptions(reminder = {}) {
-  const now = Date.now()
-  const standard = [
-    { label: '5 分钟后', remindAt: new Date(now + 5 * 60_000).toISOString() },
-    { label: '10 分钟后', remindAt: new Date(now + 10 * 60_000).toISOString() },
-    { label: '30 分钟后', remindAt: new Date(now + 30 * 60_000).toISOString() },
-    { label: '1 小时后', remindAt: new Date(now + 60 * 60_000).toISOString() },
-    { label: '2 小时后', remindAt: new Date(now + 2 * 60 * 60_000).toISOString() },
-    { label: '6 小时后', remindAt: new Date(now + 6 * 60 * 60_000).toISOString() },
-    { label: '1 天后', remindAt: new Date(now + 24 * 60 * 60_000).toISOString() },
-    { label: '2 天后', remindAt: new Date(now + 2 * 24 * 60 * 60_000).toISOString() },
-    { label: '1 周后', remindAt: new Date(now + 7 * 24 * 60 * 60_000).toISOString() }
-  ]
-  const suggested = (reminder.suggestedFollowups || []).filter((item) =>
-    item?.remindAt && !standard.some((option) => option.label === item.label)
-  )
+export function defaultFollowupOptions(reminder = {}, now = Date.now()) {
+  const standard = [['5 分钟后', 5], ['10 分钟后', 10], ['30 分钟后', 30], ['1 小时后', 60],
+    ['2 小时后', 120], ['6 小时后', 360], ['1 天后', 1440], ['2 天后', 2880], ['1 周后', 10080]]
+    .map(([label, minutes]) => ({ label, minutes, remindAt: new Date(now + minutes * 60_000).toISOString() }))
+  const labels = new Set(standard.map(option => option.label))
+  const suggested = (reminder.suggestedFollowups || []).filter(item => {
+    if (!item?.label || !Number.isFinite(Date.parse(item.remindAt)) || Date.parse(item.remindAt) <= now
+      || labels.has(item.label)) return false
+    labels.add(item.label)
+    return true
+  })
   return [...standard, ...suggested]
 }
 

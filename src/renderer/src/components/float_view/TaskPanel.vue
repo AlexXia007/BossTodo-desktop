@@ -6,8 +6,8 @@
       </div>
       <div class="header-actions">
         <span v-if="reminder && remainingCount" class="queue-count">另 {{ remainingCount }} 条</span>
-        <button title="固定窗口" :class="{ active: pinned }" @click="togglePin"><Pin :size="15" /></button>
-        <button title="关闭" @click="hidePanel"><X :size="17" /></button>
+        <button type="button" title="固定窗口" aria-label="固定窗口" :aria-pressed="pinned" :class="{ active: pinned }" @click="togglePin"><Pin :size="15" /></button>
+        <button type="button" title="关闭" aria-label="关闭" @click="hidePanel"><X :size="17" /></button>
       </div>
     </header>
 
@@ -26,9 +26,11 @@
       <div ref="reminderContent" class="reminder-content">
         <div class="task-heading">
           <h1 class="reminder-title">{{ reminder.title }}</h1>
-          <button v-if="reminder.taskId" class="matter-context" type="button" @click="openTask(reminder.taskId)">查看任务<ExternalLink :size="13" /></button>
         </div>
-        <ReminderReceipt v-if="receipt" :text="receipt" />
+        <div v-if="!receipt" class="task-context"><span v-if="copy.owner">{{ copy.owner }}</span>
+          <button v-if="reminder.taskId" class="matter-context" type="button" @click="openTask(reminder.taskId)">查看事项<ExternalLink :size="13" /></button>
+        </div>
+        <ReminderReceipt v-if="receipt" :receipt="receipt" />
         <ReminderFollowupForm
           v-else-if="step"
           :step="step"
@@ -43,18 +45,17 @@
         />
         <SecretaryReminderCard v-else :reminder="reminder" :copy="copy" :disabled="busy" @action="choose">
           <section v-if="reminder.isLocked" class="prerequisite-notice">
-            <div class="notice-heading"><LockKeyhole :size="15" /><strong>前置事项尚未完成</strong></div>
-            <p>先完成下面的事项，当前事项会自动解锁。</p>
+            <div class="notice-heading"><LockKeyhole :size="15" /><strong>先完成前面的事</strong></div>
             <div class="blocking-actions">
               <button v-for="blocking in reminder.blockingTasks" :key="blocking.id" type="button" @click="openTask(blocking.id)">
-                <span>去处理：{{ blocking.title }}</span><ExternalLink :size="13" />
+                <span>{{ blocking.title }}</span><ExternalLink :size="13" />
               </button>
               <button v-if="!reminder.blockingTasks?.length" type="button" @click="openTask(reminder.taskId)">
                 <span>查看前置事项</span><ExternalLink :size="13" />
               </button>
             </div>
           </section>
-          <p v-if="error" class="action-error">{{ error }}</p>
+          <p v-if="error" class="action-error" role="alert">{{ error }}</p>
         </SecretaryReminderCard>
       </div>
     </main>
@@ -278,7 +279,7 @@ function quickActionLabel(task) {
 </script>
 
 <style scoped>
-.quick-panel { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; background: #f7f9fc; color: #293341; display: flex; flex-direction: column; font-family: Inter, "Microsoft YaHei", sans-serif; letter-spacing: 0; }
+.quick-panel { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; background: #f7f9fc; color: #293341; display: flex; flex-direction: column; font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; letter-spacing: 0; }
 .panel-drag { height: 54px; flex: 0 0 54px; padding: 0 12px 0 16px; border-bottom: 1px solid #e3e8ef; background: rgba(255,255,255,.94); display: flex; align-items: center; justify-content: space-between; -webkit-app-region: drag; }
 .panel-drag > div { display: flex; align-items: center; gap: 9px; }
 .mark { width: 25px; height: 25px; display: grid; place-items: center; background: #eaf1ff; color: #2f66d6; border-radius: 7px; font-weight: 800; font-size: 12px; }
@@ -300,17 +301,18 @@ function quickActionLabel(task) {
 .secondary-action { border: 1px solid #dce4ee; color: #647287; background: #fff; }
 .secondary-action:hover { border-color: #a9bee9; color: #2f66d6; background: #fbfdff; }
 .task-reminder { background: #fff; }
-.task-reminder .panel-drag { height: 40px; flex-basis: 40px; }
+.task-reminder .panel-drag { min-height: 48px; height: auto; flex-basis: auto; padding: 8px 12px 8px 20px; border-bottom-color: #edf0f5; }
 .task-reminder .panel-drag > div:first-child { min-width: 0; gap: 6px; }
 .task-reminder .panel-drag strong, .header-actions { flex-shrink: 0; }
 .reminder-icon { color: #4a70b1; flex-shrink: 0; }
-.panel-drag time { color: #5e6b7b; font-size: 11px; line-height: 1.3; }
+.panel-drag time { color: #68788e; font-size: 11px; line-height: 1.4; }
 .task-reminder .reminder-body { padding: 0; }
-.reminder-content { padding: 16px 18px 4px; display: grid; gap: 10px; }
-.reminder-content:has(.followup-form, .receipt) { padding-bottom: 16px; }
+.reminder-content { padding: 22px 22px 0; display: grid; gap: 16px; }
+.reminder-content:has(.followup-form) { gap: 13px; }
 .task-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.reminder-title { margin: 0; min-width: 0; color: #263345; font-size: 20px; line-height: 1.4; font-weight: 680; overflow-wrap: anywhere; }
-.matter-context { flex: none; display: inline-flex; gap: 4px; align-items: center; min-height: 28px; padding: 0 2px; border: 0; background: transparent; color: #3768ac; font-size: 12px; }
+.reminder-title { margin: 0; min-width: 0; color: #253247; font-size: 22px; line-height: 1.45; font-weight: 650; overflow-wrap: anywhere; }
+.task-context { display: flex; align-items: center; gap: 12px; margin-top: -9px; min-height: 26px; color: #65758a; font-size: 12px; }
+.matter-context { flex: none; display: inline-flex; gap: 4px; align-items: center; min-height: 26px; padding: 0; border: 0; background: transparent; color: #526f98; font-size: 12px; }
 .matter-context:hover { text-decoration: underline; }
 .prerequisite-notice { padding: 12px; border: 1px solid #f0d6af; border-radius: 8px; background: #fff9ef; }
 .notice-heading { display: flex; align-items: center; gap: 7px; color: #a96e25; }
@@ -321,6 +323,7 @@ function quickActionLabel(task) {
 .blocking-actions button:hover { border-color: #d5b57d; background: #fffaf2; }
 .blocking-actions button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .action-error { margin: 12px 0 0; color: #b24d48; font-size: 11px; }
+@media (max-width: 380px) { .reminder-content { padding: 18px 16px 0; } .task-reminder .panel-drag { padding-left: 16px; } .task-reminder .panel-drag > div:first-child { flex-wrap: wrap; gap: 4px 6px; } .panel-drag time { font-size: 10px; } .reminder-title { font-size: 20px; } }
 .workbench-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .workbench-head { height: 76px; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; }
 .workbench-head h1 { margin: 0; font-size: 18px; }

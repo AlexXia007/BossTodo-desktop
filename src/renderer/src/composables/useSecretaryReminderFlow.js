@@ -1,5 +1,6 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { reminderErrorMessage } from '@/utils/userError'
+import { reminderReceipt } from '@/utils/reminder-receipt'
 
 const FORM_ACTIONS = new Set(['asked_waiting', 'continue_waiting', 'defer', 'reply_received', 'reject', 'record_feedback', 'skip_without_followup'])
 
@@ -9,7 +10,7 @@ export function useSecretaryReminderFlow({ api, reminder, onAdvance, onOpenTask 
   const draft = ref({})
   const busy = ref(false)
   const error = ref('')
-  const receipt = ref('')
+  const receipt = ref(null)
   let saveTimer = null
   let advanceTimer = null
   let saveChain = Promise.resolve()
@@ -23,7 +24,7 @@ export function useSecretaryReminderFlow({ api, reminder, onAdvance, onOpenTask 
     draft.value = state.draft && typeof state.draft === 'object' ? { ...state.draft } : {}
     busy.value = false
     error.value = ''
-    receipt.value = ''
+    receipt.value = null
   }, { immediate: true })
 
   function choose(next) {
@@ -70,6 +71,7 @@ export function useSecretaryReminderFlow({ api, reminder, onAdvance, onOpenTask 
   }
 
   async function submit(payload) {
+    if (busy.value) return
     await flush()
     await execute(action.value, payload)
   }
@@ -81,11 +83,13 @@ export function useSecretaryReminderFlow({ api, reminder, onAdvance, onOpenTask 
     try {
       const currentId = reminder.value.id
       const result = await api.reminders.resolve(currentId, actionName, payload)
-      receipt.value = result.receipt || '秘书已经记下。'
+      let task = null
+      try { task = await api.tasks.get(result.taskId || reminder.value.taskId) } catch { /* The saved result remains authoritative. */ }
+      receipt.value = reminderReceipt(actionName, { ...payload, reminderId: currentId }, result, task)
       step.value = ''
       action.value = ''
       draft.value = {}
-      advanceTimer = setTimeout(() => onAdvance(currentId, result), 1500)
+      advanceTimer = setTimeout(() => onAdvance(currentId, result), 1800)
     } catch (exception) {
       error.value = reminderErrorMessage(exception, reminder.value)
       busy.value = false
