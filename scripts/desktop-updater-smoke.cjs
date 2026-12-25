@@ -1,0 +1,215 @@
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { DesktopUpdateService, safeReleaseFiles, compareVersions, CHECK_INTERVAL_MS } = require('../src/main/desktop-update-service');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const build = require('../package.json').build;
+
+assert.equal(build.nsis.deleteAppDataOnUninstall, false);
+assert.equal(compareVersions('2.0.5', '2.0.4'), 1);
+assert.equal(compareVersions('2.0.2', '2.0.3'), -1);
+assert.equal(compareVersions('3.0.0-dev.1', '3.0.0-dev.2'), -1);
+assert.equal(compareVersions('3.0.0', '3.0.0-dev.2'), 1);
+assert.equal(compareVersions('2.0', '3.0.0'), null);
+if (build.publish) {
+  assert(build.publish.some(provider => provider.provider === 'generic'
+    && provider.url === 'https://ai.zhongcaowa.cn/bosstodo/releases/windows-x64/'
+    && provider.updaterCacheDirName === 'bosstodo-updater'),
+  'Production packages must generate app-update.yml for electron-updater download caching');
+}
+
+const base = 'https://updates.example.test';
+const releaseId = '6f2c4fb4-64b1-47a4-8b7c-722ff27ad6f0';
+const installerName = 'BossTodo Setup 2.0.3.exe';
+const releaseFiles = [
+  { url: `${base}/releases/files/${releaseId}/${encodeURIComponent(installerName)}`, size: 420, sha512: 'installer-hash' },
+  { url: `${base}/releases/files/${releaseId}/${encodeURIComponent(`${installerName}.blockmap`)}`, size: 36, sha512: 'blockmap-hash' }
+];
+const releaseInfo = { version: '2.0.3', files: releaseFiles };
+const currentRelease = {
+  version: '2.0.3', published: '2026-11-09T00:00:00.000Z',
+  files: releaseFiles.map(file => ({
+    name: decodeURIComponent(new URL(file.url).pathname.split('/').pop()),
+    releaseId, size: file.size, sha512: file.sha512
+  }))
+};
+
+function createService({ current = currentRelease, fetchImpl, response = { response: 1 }, telemetry = false, cloudBase = base } = {}) {
+  const updater = new EventEmitter();
+  updater.setFeedURL = (value) => { updater.feed = value; };
+  let checkCount = 0;
+  updater.checkForUpdates = async () => { checkCount += 1; return { updateInfo: { version: '2.0.2' } }; };
+  updater.quitAndInstall = (...args) => { updater.installCall = args; };
+  const prompts = [];
+  const service = new DesktopUpdateService({
+    app: { getVersion: () => '2.0.2' },
+    dialog: { showMessageBox: async options => { prompts.push(options); return response; } },
+    getCloudBaseUrl: () => cloudBase,
+    getTelemetry: () => telemetry,
+    getSyncState: () => ({ phase: 'synced', pending: 0, lastSyncedAt: '2026-11-09T00:00:00Z' }),
+    updater, platform: 'win32', arch: 'x64',
+    fetchImpl: fetchImpl || (async () => ({ ok: true, json: async () => current }))
+  });
+  return { service, updater, prompts, getCheckCount: () => checkCount };
+}
+
+async function main() {
+  assert.equal(CHECK_INTERVAL_MS, 4 * 60 * 60 * 1000);
+  assert.equal(safeReleaseFiles(releaseInfo, new URL(`${base}/releases/windows-x64/`)).length, 2);
+  assert.equal(safeReleaseFiles({ version: '2.0.3', files: [{ url: 'https://other.example/installer.exe' }] },
+    new URL(`${base}/releases/windows-x64/`)).length, 0, 'foreign release file URLs are rejected');
+
+  const offline = createService({ fetchImpl: async () => { throw Object.assign(new Error('offline'), { code: 'NETWORK_OFFLINE' }); } });
+  offline.updater.checkForUpdates = async () => { throw Object.assign(new Error('offline'), { code: 'NETWORK_OFFLINE' }); };
+  const offlineState = await offline.service.checkNow();
+  assert.equal(offlineState.status, 'error');
+  assert.equal(offline.updater.allowDowngrade, false);
+  assert.equal(offline.updater.autoInstallOnAppQuit, false);
+  assert.equal(offline.updater.autoDownload, true);
+  assert.match(offlineState.error, /联网/);
+  offline.service.dispose();
+
+  const alreadyCurrent = createService({ current: { ...currentRelease, version: '2.0.1' } });
+  const alreadyCurrentState = await alreadyCurrent.service.checkNow();
+  assert.equal(alreadyCurrentState.status, 'current');
+  assert.equal(alreadyCurrent.getCheckCount(), 0, 'older published versions are treated as current without invoking the updater');
+  alreadyCurrent.service.dispose();
+
+  const corrupt = createService();
+  await corrupt.service.refreshFeed();
+  corrupt.service.attach();
+  corrupt.service.handleAvailable(releaseInfo);
+  corrupt.updater.emit('error', new Error('SHA512 checksum mismatch'));
+  assert.equal(corrupt.service.getState().status, 'error');
+  assert.match(corrupt.service.getState().error, /校验未通过/);
+  assert.equal(corrupt.service.pendingInfo, null);
+  assert.equal(corrupt.updater.installCall, undefined);
+  corrupt.service.dispose();
+
+  const withdrawn = createService({ current: { ...currentRelease, version: '2.0.4' } });
+  await withdrawn.service.refreshFeed();
+  withdrawn.service.attach();
+  withdrawn.service.handleAvailable(releaseInfo);
+  await withdrawn.service.handleDownloaded(releaseInfo);
+  assert.equal(withdrawn.service.getState().status, 'withdrawn');
+  assert.equal(withdrawn.prompts.length, 0);
+  assert.equal(withdrawn.updater.installCall, undefined);
+  withdrawn.service.dispose();
+
+  const recheckSequence = [currentRelease, { ...currentRelease, withdrawn: true }];
+  let recheckCount = 0;
+  const recheck = createService({ response: { response: 0 }, fetchImpl: async () => ({
+    ok: true, json: async () => recheckSequence[recheckCount++]
+  }) });
+  await recheck.service.refreshFeed();
+  recheck.service.attach();
+  recheck.service.handleAvailable(releaseInfo);
+  await recheck.service.handleDownloaded(releaseInfo);
+  assert.equal(recheck.service.getState().status, 'withdrawn');
+  assert.equal(recheck.prompts.length, 1);
+  assert.equal(recheckCount, 2, 'release is checked again immediately before install');
+  assert.equal(recheck.updater.installCall, undefined);
+  recheck.service.dispose();
+
+  const valid = createService({ telemetry: true, response: { response: 0 } });
+  await valid.service.refreshFeed();
+  valid.service.attach();
+  valid.service.handleAvailable(releaseInfo);
+  await valid.service.handleDownloaded(releaseInfo);
+  assert.deepEqual(valid.updater.installCall, [false, true]);
+  assert.equal(valid.prompts[0].buttons[0], '重启并安装');
+  assert.equal(valid.prompts[0].buttons[1], '稍后');
+  assert.equal(valid.updater.requestHeaders['X-BossTodo-Client-Platform'], 'win32');
+  assert.equal(valid.updater.requestHeaders['X-BossTodo-Sync-Phase'], 'synced');
+  valid.service.dispose();
+
+  const later = createService({ response: { response: 1 } });
+  await later.service.refreshFeed();
+  later.service.attach();
+  later.service.handleAvailable(releaseInfo);
+  await later.service.handleDownloaded(releaseInfo);
+  assert.equal(later.service.getState().status, 'downloaded');
+  assert.equal(later.prompts.length, 1);
+  assert.equal(later.prompts[0].message, '版本 2.0.3 已下载并校验。');
+  await later.service.handleDownloaded(releaseInfo);
+  assert.equal(later.prompts.length, 1, 'A duplicate update-downloaded event must not open another prompt.');
+  await later.service.checkNow({ automatic: true });
+  assert.equal(later.prompts.length, 1, 'Background checks do not reopen a dismissed prompt');
+  await later.service.checkNow();
+  assert.equal(later.prompts.length, 2, 'Explicit check reopens the verified install prompt without downloading again');
+  later.service.dispose();
+
+  let unblock;
+  let requests = 0;
+  const waiting = new Promise(resolve => { unblock = resolve; });
+  const concurrent = createService({ fetchImpl: async () => {
+    requests++;
+    await waiting;
+    return { ok: true, json: async () => ({ ...currentRelease, version: '2.0.2' }) };
+  } });
+  const first = concurrent.service.checkNow();
+  const second = concurrent.service.checkNow();
+  unblock();
+  await Promise.all([first, second]);
+  assert.equal(requests, 1, 'Concurrent checks use a single request');
+  concurrent.service.dispose();
+
+  const configuration = await fs.mkdtemp(path.join(os.tmpdir(), 'bosstodo-updater-config-'));
+  const packaged = createService();
+  try {
+    packaged.service.app = { isPackaged: true, getVersion: () => '2.0.2', getPath: () => configuration };
+    packaged.updater.app = { appUpdateConfigPath: path.join(configuration, 'packaged-update.yml') };
+    await packaged.service.refreshFeed();
+    const generated = await fs.readFile(packaged.updater.updateConfigPath, 'utf8');
+    assert.match(generated, /updaterCacheDirName: bosstodo-updater/);
+    assert(generated.includes(`${base}/releases/windows-x64/`));
+    const preserved = 'publisherName: Example Publisher\nupdaterCacheDirName: official-cache\n';
+    await fs.writeFile(packaged.updater.app.appUpdateConfigPath, preserved);
+    packaged.updater.updateConfigPath = packaged.updater.app.appUpdateConfigPath;
+    await packaged.service.refreshFeed();
+    assert.equal(await fs.readFile(packaged.updater.app.appUpdateConfigPath, 'utf8'), preserved,
+      'Existing packaged signing configuration remains intact');
+  } finally {
+    packaged.service.dispose();
+    await fs.rm(configuration, { recursive: true, force: true });
+  }
+
+  const noTelemetry = createService();
+  await noTelemetry.service.refreshFeed();
+  assert.deepEqual(noTelemetry.updater.requestHeaders, {});
+  noTelemetry.service.dispose();
+
+  const subpath = `${base}/bosstodo`;
+  const prefixedInfo = { version: '2.0.3', files: releaseFiles.map(file => ({ ...file,
+    url: file.url.replace(base, subpath) })) };
+  const cloudContract = { code: 'OK', data: { ...currentRelease, published: true,
+    publishedAt: currentRelease.published, releaseId,
+    files: currentRelease.files.map(({ releaseId, ...file }) => file) } };
+  let verificationUrl;
+  const prefixed = createService({ cloudBase: subpath, response: { response: 0 }, fetchImpl: async url => {
+    verificationUrl = String(url);
+    return { ok: true, json: async () => cloudContract };
+  } });
+  await prefixed.service.refreshFeed();
+  assert.equal(prefixed.updater.feed.url, `${subpath}/releases/windows-x64/`);
+  assert.equal(safeReleaseFiles(prefixedInfo, prefixed.service.feedUrl).length, 2);
+  assert.equal(safeReleaseFiles(releaseInfo, prefixed.service.feedUrl).length, 0);
+  prefixed.service.handleAvailable(prefixedInfo);
+  await prefixed.service.handleDownloaded(prefixedInfo);
+  assert.equal(verificationUrl, `${subpath}/releases/windows-x64/current`);
+  assert.deepEqual(prefixed.updater.installCall, [false, true]);
+  prefixed.service.dispose();
+
+  const failedDownload = createService();
+  await failedDownload.service.refreshFeed();
+  failedDownload.service.handleAvailable(releaseInfo);
+  failedDownload.service.setState({ status: 'error' });
+  await failedDownload.service.checkNow();
+  assert.equal(failedDownload.prompts.length, 0, 'failed download must not be treated as downloaded');
+  failedDownload.service.dispose();
+
+  console.log('PASS updater smoke: trusted URLs, offline, corruption, release withdrawal, install revalidation, concurrent checks, prompt deduplication and packaged cache configuration');
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
