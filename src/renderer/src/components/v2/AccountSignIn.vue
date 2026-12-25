@@ -12,7 +12,7 @@ const { state, serverUrl, busy, error, login, cancelLogin } = useCloudSettings()
     <h1>{{ reason === 'first_login' ? '登录 BossTodo' : '重新登录' }}</h1>
     <p>{{ reason === 'first_login' ? '事项与联系人保存在你的账号中。' : '本机资料已保留，登录原账号后继续。' }}</p>
     <label for="account-service-url">云服务地址</label>
-    <input id="account-service-url" v-model="serverUrl" type="url" placeholder="https://sync.example.com/bosstodo" autocomplete="url" required :disabled="busy" />
+    <input id="account-service-url" v-model="serverUrl" type="url" placeholder="https://ai.zhongcaowa.cn/bosstodo" autocomplete="url" required :disabled="busy" />
     <label class="consent"><input type="checkbox" required :disabled="busy" />我同意将本机事项、联系人和提醒同步至此服务</label>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <button class="login-button" :disabled="busy || !serverUrl.trim()"><LogIn :size="16" />{{ busy ? '等待登录' : '登录并自动同步' }}<ExternalLink :size="13" /></button>
