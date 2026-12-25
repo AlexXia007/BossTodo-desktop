@@ -6,4 +6,6 @@
 - `bosstodo` 为独立开发分支；`main` 仅保留历史来源快照。BossTodo 独立开发，不检查、不跟踪、不自动同步 MoliTodo 的后续更新；保留许可证和来源说明。
 - Node/npm 版本与脚本以 package.json 为准。修改按范围运行专项测试和 renderer 构建；UI 行为变动需用隔离用户目录进行真实 Electron 验证。
 - README 对外主文案用英文、中文逐段对照，新增截图的替代文字也提供双语。每次版本发布或用户要求记录的重要产品迭代都要在 CHANGELOG.md 新增中英文对照条目；已发布版本与未发布源码变化分开列示，不把源码提交误写成安装包或公网发布。
+- 版本规则：每次推送准备发布的桌面源码前，必须先递增 `package.json` 与 `package-lock.json` 的同一 SemVer 版本，并让安装包、Skills 压缩包、校验凭据和更新日志读取该版本。开发快照使用 `-alpha.N`，候选版本使用 `-rc.N`，稳定发布使用无后缀的 `X.Y.Z`；版本必须严格大于上一次 GitHub Release，禁止重复版本或手写旧版本文件名。版本递增后先运行 `node scripts/verify-release-version.cjs --baseline=<previous>`，再构建和发布。
+- 默认云服务规则：正式构建默认使用 `https://ai.zhongcaowa.cn/bosstodo`；开发构建默认使用 `http://127.0.0.1:14318/bosstodo`。`15432` 是本地 PostgreSQL 端口，只能写在开发提示中，不能作为登录地址。开发端口和部署路径通过 `BOSSTODO_CLOUD_PORT`、`BOSSTODO_CLOUD_PATH` 或 `BOSSTODO_CLOUD_ORIGIN` 配置。
 - 临时验证、构建报告放 tmp/ 或 output/；不提交 node_modules、数据库和安装产物。

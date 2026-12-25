@@ -4,13 +4,13 @@
 
 ## 1. 安装客户端
 
-下载本仓库 Release 中的 Windows x64 安装包。3.0.0-dev.2 的登录页预填：
+下载本仓库 Release 中对应版本的 Windows x64 安装包。当前源码的正式构建登录页预填：
 
 ~~~text
 https://ai.zhongcaowa.cn/bosstodo
 ~~~
 
-你仍然可以编辑地址，连接自己的兼容服务。源码开发启动保持本机地址，可用环境变量 BOSSTODO_CLOUD_ORIGIN 显式指定服务。
+正式安装包默认填入线上 BossTodo 产品入口。你仍然可以编辑地址，连接自己的兼容服务。开发模式默认填入 `http://127.0.0.1:14318/bosstodo`；`15432` 仅供本机 PostgreSQL 数据库使用，不是登录端口。可通过 `BOSSTODO_CLOUD_ORIGIN`、`BOSSTODO_CLOUD_PORT` 和 `BOSSTODO_CLOUD_PATH` 配置开发地址。
 
 ## 2. 安装两份 Skill
 
@@ -21,7 +21,7 @@ https://ai.zhongcaowa.cn/bosstodo
 
 ### 从源码或独立 Skills 压缩包安装
 
-解压 BossTodo-Skills-3.0.0-dev.2.zip，或进入已下载的源码仓库。使用 PowerShell 7 运行：
+解压对应版本的 `BossTodo-Skills-<version>.zip`，或进入已下载的源码仓库。使用 PowerShell 7 运行：
 
 ~~~powershell
 pwsh -NoProfile -File scripts/install-skills.ps1
@@ -79,11 +79,11 @@ bearer_token_env_var = "BOSSTODO_MCP_TOKEN"
 
 用户明确的自定义提醒优先。Skill 当前通用会议规则为会前 30、5 分钟；README 的 10、3 分钟是演示账号已确认的偏好。
 
-## Current public service status
+## 当前云服务兼容状态
 
-当前开发源码使用同步协议 **3**；已发布的历史 `3.0.0-dev.2` 安装包使用协议 **2**。本次更新的是源码、Skill 和 README 截图，没有同时发布新安装包或升级公网服务。
+预发布版 `3.0.0-rc.1` 及当前开发源码使用同步协议 **3**；历史安装包 `3.0.0-dev.2` 使用协议 **2**。线上登录默认地址已核对为 `https://ai.zhongcaowa.cn/bosstodo`。
 
-历史安装包发布时，公网发现接口曾返回协议 1，未通过该版注册、登录和同步验收。该历史记录不证明服务现在仍是同一版本；连接时以发现接口和客户端实际检查为准。
+最近访问公网发现接口仍返回同步协议 **1**，因此登录会被协议校验阻止。这个版本的安装页默认地址已验证；但公网服务注册、登录和同步尚未通过。每次连线上之前都要按实时发现接口判断，不能把地址可访问当作同步可用。
 
 保留协议校验，不退回旧协议或绕过校验。部署当前源码需要匹配协议 3 的服务，并完成账号登录、同步与 MCP 业务回读。Skill 安装检查通过不代表公网 MCP 业务工具验证已通过。秘书称呼与每次工具结果携带最新偏好也需要相应的服务端实现。
 

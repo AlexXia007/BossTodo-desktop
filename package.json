@@ -1,6 +1,6 @@
 {
   "name": "boss-todo",
-  "version": "3.0.0-dev.2",
+  "version": "3.0.0-rc.1",
   "description": "面向老板的主事项、子任务、提醒与进展管理桌面应用",
   "main": "src/main/main.js",
   "scripts": {
@@ -76,12 +76,20 @@
       {
         "from": "skills/ai-secretary-codex-core",
         "to": "skills/ai-secretary-codex-core",
-        "filter": ["**/*", "!**/__pycache__/**", "!**/*.pyc"]
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
       },
       {
         "from": "skills/bosstodo-mcp",
         "to": "skills/bosstodo-mcp",
-        "filter": ["**/*", "!**/__pycache__/**", "!**/*.pyc"]
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
       },
       {
         "from": "scripts/install-skills.ps1",

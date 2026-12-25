@@ -8,7 +8,7 @@
 
 The README introduction and product sections use English followed by a matching Chinese paragraph. Screenshot alt text is bilingual. `CHANGELOG.md` records user-facing release changes in both languages; keep the Unreleased section distinct from published GitHub releases and never describe source-only updates as installer or cloud deployments.
 
-The current source also includes tested data settings/updater behavior and independent secretary/display names. The existing `3.0.0-dev.2` binary predates these changes. Capturing these screens does not establish public cloud deployment, model behavior or an updated installer.
+The current source also includes tested data settings/updater behavior and independent secretary/display names. The existing `3.0.0-dev.2` binary predates these changes; the next package version is determined by `package.json` and the release gate. Capturing these screens does not establish public cloud deployment, model behavior or an updated installer.
 
 ## Current development source: owner defaults and navigation
 

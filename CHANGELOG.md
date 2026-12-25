@@ -4,6 +4,32 @@ Product-facing entries are written in English and Chinese. A published release m
 
 面向用户的更新以英文和中文对照编写。本文中的“已发布”指 GitHub 正式 Release；源码提交和预览图片发布不代表安装包或云服务已发布。
 
+## [3.0.0-rc.1] - 2026-12-25 / 预发布候选版
+
+Windows x64 installer prerelease. The built installer and Skill archive are distributed in the `boss-todo-3.0.0-rc.1` GitHub release.
+
+Windows x64 安装包预发布候选版。安装包和 Skill 压缩包通过 GitHub `boss-todo-3.0.0-rc.1` Release 分发。
+
+### Changed / 改进
+
+- Show the production BossTodo URL in production sign-in. In development, use `http://127.0.0.1:14318/bosstodo` and explain that PostgreSQL on port 15432 is not a login endpoint.
+
+  正式构建登录页显示线上 BossTodo 地址；开发环境默认填写 `http://127.0.0.1:14318/bosstodo`，并说明 PostgreSQL 的 15432 端口不是登录地址。
+
+- Set the desktop and installer to version `3.0.0-rc.1`; the release gate checks `package.json` and both lockfile versions before packaging.
+
+  桌面程序和安装包版本递增到 `3.0.0-rc.1`；打包门禁会检查 `package.json` 与锁文件版本一致。
+
+- Add a prerelease version-bump tool and document monotonic versioning in the contributor guide.
+
+  新增预发布版本递增脚本，并在协作说明中规定版本必须持续递增。
+
+### Compatibility / 兼容性
+
+- The live discovery endpoint still reports sync protocol 1 while this installer requires protocol 3. The production URL is prefilled and the packaged settings page is verified, but live registration and synchronization remain blocked until the service is upgraded.
+
+  当前公网发现接口仍返回同步协议 1，而该安装包要求协议 3。线上地址预填及打包设置页已验证；服务器升级到兼容协议前，线上注册、登录和同步仍不可用。
+
 ## Unreleased / 未发布
 
 These changes are present on the `bosstodo` source branch. No new installer or compatible public cloud deployment is included.

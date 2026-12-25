@@ -4,6 +4,9 @@ export function useCloudSettings() {
   const api = window.bosstodo.cloud
   const state = shallowRef(null)
   const serverUrl = shallowRef('')
+  const developmentHelp = computed(() => state.value?.defaultServerUrl?.startsWith('http://127.0.0.1:')
+    ? `开发环境 Docker 登录入口：${state.value.defaultServerUrl}。本机 PostgreSQL 数据库端口 15432 不是登录地址。`
+    : '正式云服务请使用 HTTPS，可带部署路径。')
   const error = shallowRef('')
   const notice = shallowRef('')
   const working = shallowRef(false)
@@ -179,7 +182,7 @@ export function useCloudSettings() {
   })
   onBeforeUnmount(() => unsubscribe?.())
   return {
-    state, serverUrl, error, notice, busy, devices, deviceProfileId, deletionStatuses,
+    state, serverUrl, developmentHelp, error, notice, busy, devices, deviceProfileId, deletionStatuses,
     activeProfile, accountStatus, syncPhase, canSync, phaseLabel, syncSummary, syncHint, login, logout, switchToLogin, sync,
     showDevices, revoke, requestDeletion, cancelDeletion, exportAccount, cancelLogin: () => api.cancelLogin(),
     conflictPreview, showConflicts, resolveConflicts,

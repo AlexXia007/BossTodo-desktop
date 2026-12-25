@@ -1,7 +1,7 @@
 param(
     [ValidateRange(1024, 65535)][int]$ApiPort = 12549,
     [ValidateRange(1024, 65535)][int]$RendererPort = 5185,
-    [string]$CloudUrl = 'http://127.0.0.1:14318'
+    [string]$CloudUrl = 'http://127.0.0.1:14318/bosstodo'
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8

@@ -9,7 +9,7 @@ import { useCloudRecovery } from '@/composables/useCloudRecovery'
 
 const api = window.bosstodo
 const {
-  state, serverUrl, error, notice, busy, devices, deviceProfileId,
+  state, serverUrl, developmentHelp, error, notice, busy, devices, deviceProfileId,
   activeProfile, accountStatus, syncPhase, canSync, phaseLabel, syncSummary, syncHint, sync, login, logout, switchToLogin, requestDeletion,
   cancelDeletion, deletionStatuses, showDevices, revoke, exportAccount, cancelLogin, conflictPreview, showConflicts, resolveConflicts,
   reminderEditor, reminderLabel, showReminderSettings, saveReminderSettings, historyNotice
@@ -76,11 +76,11 @@ function regionLabel(value) {
     <form v-if="!signedIn" class="login-form" @submit.prevent="login">
       <label for="cloud-service-url">云服务地址</label>
       <div class="login-fields">
-        <input id="cloud-service-url" v-model="serverUrl" type="url" placeholder="https://ai.zhongcaowa.cn/bosstodo" :disabled="busy" required autocomplete="url" />
+        <input id="cloud-service-url" v-model="serverUrl" type="url" :placeholder="state?.defaultServerUrl || 'https://ai.zhongcaowa.cn/bosstodo'" :disabled="busy" required autocomplete="url" />
         <button class="primary" :disabled="busy || !serverUrl.trim() || !syncConsent"><LogIn :size="16" />登录并自动同步<ExternalLink :size="12" /></button>
       </div>
       <label class="consent-label"><input v-model="syncConsent" type="checkbox" :disabled="busy" />我同意将当前账号的任务、联系人和提醒同步到这个服务</label>
-      <small class="service-url-hint">开发环境可使用本机地址（http://127.0.0.1）；正式云服务请使用 HTTPS，可带部署路径。</small>
+      <small class="service-url-hint">{{ developmentHelp }}</small>
       <button v-if="state?.loggingIn" type="button" class="text-button cancel-login" @click="cancelLogin">取消登录等待</button>
     </form>
 

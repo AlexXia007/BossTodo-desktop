@@ -1,8 +1,9 @@
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $root = Split-Path -Parent $PSScriptRoot
-$output = Join-Path $root 'tmp/release-dev2/windows'
-$trialRoot = Join-Path $root ('tmp/release-dev2/check-' + [Guid]::NewGuid().ToString('N'))
+$version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
+$output = Join-Path $root "tmp/release-$version/windows"
+$trialRoot = Join-Path $root ("tmp/release-$version/check-" + [Guid]::NewGuid().ToString('N'))
 $stage = Join-Path $trialRoot 'skills-package'
 $installTrial = Join-Path $trialRoot 'install'
 $conflictTrial = Join-Path $trialRoot 'conflict'
@@ -14,6 +15,10 @@ Push-Location $root
 try {
     $env:PYTHONDONTWRITEBYTECODE = '1'
     New-Item -ItemType Directory -Path $output, $installTrial, $conflictTrial, $stage -Force | Out-Null
+    node scripts/verify-release-version.cjs
+    if ($LASTEXITCODE -ne 0) { throw 'Package and lock versions are not synchronized.' }
+    node scripts/test-release-version.cjs
+    if ($LASTEXITCODE -ne 0) { throw 'Release version rules failed.' }
     node scripts/public-release-check.cjs
     if ($LASTEXITCODE -ne 0) { throw 'Release source validation failed.' }
     python -X utf8 skills/ai-secretary-codex-core/scripts/check_secretary_skill.py --check --json
@@ -54,7 +59,7 @@ try {
     $env:BOSSTODO_BUILD_OUTPUT_DIR = $output
     npm run build:win
     if ($LASTEXITCODE -ne 0) { throw 'Windows build failed.' }
-    $installer = Join-Path $output 'BossTodo Setup 3.0.0-dev.2.exe'
+    $installer = Join-Path $output "BossTodo Setup $version.exe"
     $unpacked = Join-Path $output 'win-unpacked'
     if (!(Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'Installer missing.' }
     foreach ($skill in @('ai-secretary-codex-core', 'bosstodo-mcp')) {
@@ -81,7 +86,7 @@ try {
     node scripts/public-smoke.cjs
     if ($LASTEXITCODE -ne 0) { throw 'Packaged login UI verification failed.' }
 
-    $skillZip = Join-Path $output 'BossTodo-Skills-3.0.0-dev.2.zip'
+    $skillZip = Join-Path $output "BossTodo-Skills-$version.zip"
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $skillZip -Force
     $archive = [IO.Compression.ZipFile]::OpenRead($skillZip)
     try {
@@ -96,7 +101,7 @@ try {
         }
     } finally { $archive.Dispose() }
     $receipt = [ordered]@{
-        version = '3.0.0-dev.2'
+        version = $version
         defaultCloudUrl = 'https://ai.zhongcaowa.cn/bosstodo'
         installer = $installer
         installerBytes = (Get-Item -LiteralPath $installer).Length

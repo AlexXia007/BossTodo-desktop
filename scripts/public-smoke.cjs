@@ -7,6 +7,7 @@ const path = require('node:path');
 const { _electron: electron } = require('playwright');
 const manifest = require('../package.json');
 const { PUBLIC_CLOUD_URL } = require('../src/main/cloud/default-cloud');
+const expectedDefaultUrl = process.env.NODE_ENV === 'development' ? 'http://127.0.0.1:14318/bosstodo' : PUBLIC_CLOUD_URL;
 
 async function freePort() {
   const server = net.createServer();
@@ -36,15 +37,20 @@ async function run() {
     assert.equal(result.name, 'BossTodo');
     assert.equal(result.version, manifest.version);
     const state = await window.evaluate(() => window.bosstodo.cloud.state());
-    assert.equal(state.defaultServerUrl, PUBLIC_CLOUD_URL);
+    assert.equal(state.defaultServerUrl, expectedDefaultUrl);
     await window.evaluate(() => window.bosstodo.windows.showSettings({ tab: 'account', section: 'sync' }));
     const settings = app.windows().find(page => page.url().includes('settings'))
       || await app.waitForEvent('window', { predicate: page => page.url().includes('settings') });
     await settings.locator('#cloud-service-url').waitFor();
-    assert.equal(await settings.locator('#cloud-service-url').inputValue(), PUBLIC_CLOUD_URL);
+    assert.equal(await settings.locator('#cloud-service-url').inputValue(), expectedDefaultUrl);
     await settings.locator('#cloud-service-url').fill('https://sync.example.test/bosstodo');
     assert.equal(await settings.locator('#cloud-service-url').inputValue(), 'https://sync.example.test/bosstodo');
-    await settings.locator('#cloud-service-url').fill(PUBLIC_CLOUD_URL);
+    await settings.locator('#cloud-service-url').fill(expectedDefaultUrl);
+    if (process.env.NODE_ENV === 'development') {
+      assert.match(await settings.locator('.service-url-hint').innerText(), /127\.0\.0\.1:14318\/bosstodo/);
+      assert.match(await settings.locator('.service-url-hint').innerText(), /15432/);
+      assert.match(await settings.locator('.service-url-hint').innerText(), /不是登录地址/);
+    }
     if (process.env.BOSSTODO_TEST_SCREENSHOT) {
       await fs.mkdir(path.dirname(process.env.BOSSTODO_TEST_SCREENSHOT), { recursive: true });
       await settings.screenshot({ path: process.env.BOSSTODO_TEST_SCREENSHOT });

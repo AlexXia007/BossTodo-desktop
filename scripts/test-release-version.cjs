@@ -1,0 +1,12 @@
+const assert = require('node:assert/strict');
+const { nextVersion } = require('./bump-release-version.cjs');
+assert.equal(nextVersion('3.0.0-dev.2', 'prerelease', 'rc'), '3.0.0-rc.1');
+assert.equal(nextVersion('3.0.0-alpha.1', 'prerelease', 'alpha'), '3.0.0-alpha.2');
+assert.equal(nextVersion('3.0.0-alpha.4', 'prerelease', 'beta'), '3.0.0-beta.1');
+assert.equal(nextVersion('3.0.0-beta.3', 'prerelease', 'rc'), '3.0.0-rc.1');
+assert.equal(nextVersion('3.0.0-rc.3', 'prerelease', 'rc'), '3.0.0-rc.4');
+assert.equal(nextVersion('3.0.0-rc.4', 'stable'), '3.0.0');
+assert.equal(nextVersion('3.0.0', 'prerelease', 'alpha'), '3.0.1-alpha.1');
+assert.equal(nextVersion('3.0.0', 'stable'), '3.0.1');
+assert.throws(() => nextVersion('3.0.0-rc.2', 'prerelease', 'beta'), /cannot move backwards/);
+console.log('PASS version bump order, prerelease channels, stable publish and monotonic next release');

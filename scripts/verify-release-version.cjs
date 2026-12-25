@@ -1,0 +1,16 @@
+'use strict';
+const assert = require('node:assert/strict');
+const semver = require('semver');
+const manifest = require('../package.json');
+const lock = require('../package-lock.json');
+const argv = process.argv.slice(2);
+const baseline = argv.find(value => value.startsWith('--baseline='))?.slice('--baseline='.length);
+const expected = argv.find(value => value.startsWith('--version='))?.slice('--version='.length);
+assert(semver.valid(manifest.version), 'package.json version must be valid SemVer.');
+assert.equal(lock.version, manifest.version, 'package-lock.json root version must match package.json.');
+assert.equal(lock.packages?.['']?.version, manifest.version, 'package-lock.json root package version must match package.json.');
+assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
+assert.deepEqual(lock.packages[''].devDependencies, manifest.devDependencies);
+if (baseline) assert(semver.gt(manifest.version, baseline), 'Release package version must advance beyond the previous published version.');
+if (expected) assert.equal(manifest.version, expected, 'Package version must match the version chosen before release changes.');
+console.log(`PASS release package version: ${manifest.version}`);

@@ -24,9 +24,9 @@ Client meetings, team handoffs, a quote someone promised, a proposal waiting for
 >
 > **MIT 开源** · 当前开发源码 · [安装秘书 Skills 与连接 MCP](docs/AGENT-INSTALL.md) · [完整演示与配图说明](docs/PRODUCT-STORY.md) · [中英双语更新日志](CHANGELOG.md)
 >
-> Product screenshots were recaptured from the current source on **2026-12-25**, using fictional records and a simulated timeline. The AI-dialogue images show previously recorded model-planning examples. The existing `3.0.0-dev.2` installer is historical and does not include later source changes.
+> Product screenshots were recaptured from the current source on **2026-12-25**, using fictional records and a simulated timeline. The AI-dialogue images show previously recorded model-planning examples. The current installer candidate is `3.0.0-rc.1`; the public cloud still needs a protocol 3 upgrade.
 >
-> 产品截图已于 **2026-12-25** 用当前源码重新截取，采用虚构数据与模拟时间。AI 对话图片沿用此前记录的模型规划示例。现有 `3.0.0-dev.2` 安装包是历史版本，不包含其后的源码改动。
+> 产品截图已于 **2026-12-25** 用当前源码重新截取，采用虚构数据与模拟时间。AI 对话图片沿用此前记录的模型规划示例。当前安装包候选版本为 `3.0.0-rc.1`；公网云服务仍需升级到协议 3。
 
 The Windows installer bundles two secretary Skills. To install them separately for an Agent, use the standalone Skills archive or follow the [Skill inventory](docs/SKILL-INVENTORY.md) and [setup guide](docs/AGENT-INSTALL.md).
 

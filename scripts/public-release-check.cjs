@@ -6,7 +6,7 @@ const manifest = require('../package.json');
 const lock = require('../package-lock.json');
 const { PUBLIC_CLOUD_URL, LOOPBACK_CLOUD_URL, defaultCloudUrl } = require('../src/main/cloud/default-cloud');
 
-assert.equal(manifest.version, '3.0.0-dev.2');
+assert(require('semver').valid(manifest.version));
 assert.equal(lock.version, manifest.version);
 assert.equal(lock.packages[''].version, manifest.version);
 assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
@@ -14,11 +14,20 @@ assert.deepEqual(lock.packages[''].devDependencies, manifest.devDependencies);
 assert.equal(PUBLIC_CLOUD_URL, 'https://ai.zhongcaowa.cn/bosstodo');
 assert.equal(defaultCloudUrl({ NODE_ENV: 'production' }), PUBLIC_CLOUD_URL);
 assert.equal(defaultCloudUrl({ NODE_ENV: 'development' }), LOOPBACK_CLOUD_URL);
+assert.equal(defaultCloudUrl({ NODE_ENV: 'development', BOSSTODO_CLOUD_PORT: '14318', BOSSTODO_CLOUD_PATH: '/bosstodo' }),
+  'http://127.0.0.1:14318/bosstodo');
+assert.equal(defaultCloudUrl({ NODE_ENV: 'development', BOSSTODO_CLOUD_PORT: '24318', BOSSTODO_CLOUD_PATH: '/team/' }),
+  'http://127.0.0.1:24318/team');
+assert.throws(() => defaultCloudUrl({ NODE_ENV: 'development', BOSSTODO_CLOUD_PATH: '//other-host' }), /plain URL path/);
 assert.equal(defaultCloudUrl({ NODE_ENV: 'production', BOSSTODO_CLOUD_ORIGIN: 'https://sync.example.test/bosstodo' }),
   'https://sync.example.test/bosstodo');
 assert.match(fs.readFileSync('src/main/main.js', 'utf8'), /defaultServerUrl:\s*defaultCloudUrl\(\)/);
 assert.match(fs.readFileSync('src/renderer/src/components/v2/CloudSettings.vue', 'utf8'),
-  /placeholder="https:\/\/ai[.]zhongcaowa[.]cn\/bosstodo"/);
+  /:placeholder="state\?\.defaultServerUrl/);
+for (const file of ['src/renderer/src/components/v2/CloudSettings.vue','src/renderer/src/components/v2/AccountSignIn.vue']) {
+  const source = fs.readFileSync(file, 'utf8');
+  assert(source.includes('developmentHelp'));
+}
 assert.equal(manifest.build.publish, undefined);
 
 const extras = manifest.build.extraResources || [];
@@ -48,10 +57,15 @@ assert.equal(skillFiles, 28);
 const docs = fs.readFileSync('docs/AGENT-INSTALL.md', 'utf8');
 assert(docs.includes('BOSSTODO_MCP_TOKEN'));
 assert(docs.includes('[mcp_servers.bosstodo]'));
-assert(docs.includes('protocol version 1'));
-assert(docs.includes('version 2'));
+assert(docs.includes('协议 **1**'));
+assert(docs.includes('协议 **3**'));
+assert(docs.includes('127.0.0.1:14318/bosstodo'));
+assert(docs.includes('PostgreSQL 数据库使用'));
 assert(docs.includes('ai.zhongcaowa.cn/bosstodo/mcp'));
 assert(fs.readFileSync('skills/README.md', 'utf8').includes('scripts/install-skills.ps1'));
+const agents = fs.readFileSync('AGENTS.md', 'utf8');
+assert(agents.includes('版本必须严格大于上一次 GitHub Release'));
+assert(agents.includes('必须先递增 `package.json` 与 `package-lock.json`'));
 
 const secretPatterns = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
