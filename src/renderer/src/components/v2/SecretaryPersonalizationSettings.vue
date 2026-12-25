@@ -7,12 +7,20 @@
       <Sparkles :size="19" />
     </header>
     <form class="address-form" @submit.prevent="saveAddress">
-      <label for="user-address">用户称呼 <small>仅用于本机当前账号</small></label>
+      <label for="user-address">界面显示名称 <small>本机界面</small></label>
       <div><input id="user-address" v-model="draftAddress" maxlength="24" placeholder="老板" :disabled="!addressProfile || savingAddress" />
-        <button class="primary" type="submit" :disabled="!addressProfile || savingAddress || draftAddress === userAddress"><Save :size="15" />保存称呼</button>
+        <button class="primary" type="submit" :disabled="!addressProfile || savingAddress || draftAddress === userAddress"><Save :size="15" />保存显示名称</button>
       </div>
+      <small>用于任务负责人等界面文字，例如“我”。只保存在本机，不影响秘书对你的称呼。</small>
       <small v-if="addressError || addressNotice" role="status">{{ addressError || addressNotice }}</small>
     </form>
+    <div class="address-form secretary-address">
+      <label for="secretary-address">秘书如何称呼你 <small>随账号同步</small></label>
+      <div><input id="secretary-address" v-model="fields.preferredName" maxlength="24" placeholder="例如：夏总、老板" :disabled="loading || saving || savingName" aria-describedby="secretary-address-help" />
+        <button class="primary" type="button" :disabled="loading || saving || savingName" @click="saveSecretaryName"><Save :size="15" />{{ savingName ? '保存中' : '保存秘书称呼' }}</button>
+      </div>
+      <small id="secretary-address-help">用于秘书对话中的称呼。留空时由秘书自然称呼；不改变界面显示名称。</small>
+    </div>
     <p class="cloud-hint">保存并同步后，已连接的秘书办理事项时会收到你的最新偏好。</p>
     <aside class="preference-guide" aria-label="个性化使用说明">
       <h2>怎样让秘书记住？</h2>
@@ -39,13 +47,13 @@
         <em>{{ fields.schedulingHabits.length }} / 1600</em>
       </label>
       <label>
-        <span>助手设置 <small>例如助手自称、称呼方式和你对秘书的要求</small></span>
+        <span>助手设置 <small>例如助手自称、表达方式和你对秘书的要求</small></span>
         <textarea v-model="fields.assistantSettings" maxlength="1600" rows="6" :disabled="loading || saving" placeholder="例如：只问关键问题，提醒时先说时间。" />
         <em>{{ fields.assistantSettings.length }} / 1600</em>
       </label>
       <div class="form-footer">
         <span class="sync-hint" :data-state="syncState">{{ syncLabel }}</span>
-        <button class="primary" type="submit" :disabled="loading || saving"><Save :size="15" />{{ saving ? '保存中' : '保存个性化' }}</button>
+        <button class="primary" type="submit" :disabled="loading || saving || savingName"><Save :size="15" />{{ saving ? '保存中' : '保存个性化' }}</button>
       </div>
     </form>
   </section>
@@ -73,15 +81,16 @@ async function saveAddress() {
     if (id === addressProfile.value) {
       userAddress.value = saved
       draftAddress.value = saved
-      addressNotice.value = '称呼已保存'
+      addressNotice.value = '界面显示名称已保存'
     }
   } catch (cause) {
     if (id === addressProfile.value) addressNotice.value = messageOf(cause)
   } finally { savingAddress.value = false }
 }
-const fields = reactive({ personalInfo: '', schedulingHabits: '', assistantSettings: '' })
+const fields = reactive({ preferredName: '', personalInfo: '', schedulingHabits: '', assistantSettings: '' })
 const loading = ref(true)
 const saving = ref(false)
+const savingName = ref(false)
 const error = ref('')
 const notice = ref('')
 const syncState = ref('local')
@@ -101,13 +110,25 @@ async function refresh() {
   } catch (cause) { error.value = messageOf(cause) } finally { loading.value = false }
 }
 async function save() {
-  if (loading.value || saving.value) return
+  if (loading.value || saving.value || savingName.value) return
   saving.value = true; error.value = ''; notice.value = ''
   try {
     const result = await api.cloud.savePersonalization({ ...fields })
     syncState.value = result?.syncState || 'pending'
     notice.value = syncState.value === 'synced' ? '秘书个性化已保存，并已同步到云端。' : '秘书个性化已保存在本机，联网后会自动同步。'
   } catch (cause) { error.value = messageOf(cause) } finally { saving.value = false }
+}
+async function saveSecretaryName() {
+  if (loading.value || saving.value || savingName.value) return
+  savingName.value = true; error.value = ''; notice.value = ''
+  try {
+    const current = await api.cloud.personalization()
+    if (current.syncState === 'conflict') throw new Error('云端资料有更新，请先处理同步差异后再保存称呼。')
+    const result = await api.cloud.savePersonalization({ ...current.fields, preferredName: fields.preferredName })
+    fields.preferredName = result.fields.preferredName
+    syncState.value = result.syncState || 'pending'
+    notice.value = syncState.value === 'synced' ? '秘书称呼已保存并同步。' : '秘书称呼已保存在本机，联网后会自动同步。'
+  } catch (cause) { error.value = messageOf(cause) } finally { savingName.value = false }
 }
 onMounted(refresh)
 </script>
@@ -129,6 +150,9 @@ onMounted(refresh)
 .address-form label small { margin-left: 6px; }
 .address-form div { display: flex; gap: 8px; align-items: center; }
 .address-form input { min-width: 0; width: 16em; height: 34px; padding: 0 9px; border: 1px solid #d6dde6; border-radius: 5px; font: inherit; }
+.address-form input:focus { border-color: #7a9eea; outline: 2px solid rgba(122, 158, 234, .18); }
+.address-form > small { line-height: 1.6; }
+.secretary-address { margin-top: 16px; }
 .address-form button { flex-shrink: 0; }
 .heading > svg { color: #376fe8; margin-top: 3px; }
 .personalization-form { display: grid; gap: 20px; }

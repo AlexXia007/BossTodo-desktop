@@ -8,7 +8,7 @@ const PERSONALIZATION_DEFAULTS = Object.freeze({
   pending: false,
   conflict: false,
   updatedAt: null,
-  fields: { personalInfo: '', schedulingHabits: '', assistantSettings: '' }
+  fields: { preferredName: '', personalInfo: '', schedulingHabits: '', assistantSettings: '' }
 });
 
 function profileIdFor(identity) {
@@ -77,6 +77,7 @@ class ProfileManager {
         pending: Boolean(value.pending),
         conflict: Boolean(value.conflict),
         fields: {
+          preferredName: String(fields.preferredName || ''),
           personalInfo: String(fields.personalInfo || ''),
           schedulingHabits: String(fields.schedulingHabits || ''),
           assistantSettings: String(fields.assistantSettings || '')

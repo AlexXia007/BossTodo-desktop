@@ -74,7 +74,7 @@
 }
 ```
 
-- `memoryType` 仅 `scheduling_habit/assistant_preference/preferred_name`，对应 `secretary.personalization` 的 `schedulingHabits/assistantSettings/personalInfo`。
+- `memoryType` 仅 `scheduling_habit/assistant_preference/preferred_name`，对应 `secretary.personalization` 的 `schedulingHabits/assistantSettings/preferredName`。`preferredName` 是秘书对用户的称呼，限一行 24 字；与本机界面显示名称独立，不是用户真实姓名。
 - `content` 为用户原话中的完整稳定偏好，1–320 字；`sourceText` 保留用户完整表达及其限制，最多 1000 字，不杜撰来源。用户拒绝或仅本次不调用；敏感资料和一次性任务不入库。
 - `expectedVersion` 来自最近工具结果的 `personalization.version` 或该记忆内容的 `version`，未取得时才调用 `get_context` 查询，不是空间任务修订号。只追加目标栏，不清空其他栏；相同内容去重。
 - 成功需 `code: OK/data.verified: true`，返回 `version/deduplicated/personalization/memory`；不声称用户做过对话确认。再通过 `get_memory` 或 `get_context` 回读。

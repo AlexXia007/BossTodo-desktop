@@ -211,11 +211,13 @@ class CloudController {
       const id = this.profiles.state.activeId;
       const current = await this.profiles.readPersonalization(id);
       const fields = {
+        preferredName: String(input.preferredName ?? '').trim(),
         personalInfo: String(input.personalInfo ?? '').trim(),
         schedulingHabits: String(input.schedulingHabits ?? '').trim(),
         assistantSettings: String(input.assistantSettings ?? '').trim()
       };
-      const limits = { personalInfo: 1200, schedulingHabits: 1600, assistantSettings: 1600 };
+      requireSync(!/[\r\n\t\x00-\x1f\x7f]/.test(fields.preferredName), 'INVALID_PERSONALIZATION', '秘书称呼只能填写一行');
+      const limits = { preferredName: 24, personalInfo: 1200, schedulingHabits: 1600, assistantSettings: 1600 };
       for (const [key, limit] of Object.entries(limits)) requireSync(fields[key].length <= limit, 'PERSONALIZATION_TOO_LONG', `${key} 不能超过 ${limit} 字`);
       await this.profiles.writePersonalization(id, { fields, pending: true, conflict: false });
       if (id === LOCAL_PROFILE_ID || !this.accountConnected || !this.sessions.has(id) || !this.getNetworkOnline()) {
