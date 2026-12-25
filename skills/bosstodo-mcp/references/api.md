@@ -76,10 +76,12 @@
 
 - `memoryType` 仅 `scheduling_habit/assistant_preference/preferred_name`，对应 `secretary.personalization` 的 `schedulingHabits/assistantSettings/personalInfo`。
 - `content` 为用户原话中的完整稳定偏好，1–320 字；`sourceText` 保留用户完整表达及其限制，最多 1000 字，不杜撰来源。用户拒绝或仅本次不调用；敏感资料和一次性任务不入库。
-- `expectedVersion` 来自 `get_context.personalization.version` 或该记忆内容的 `version`，不是空间任务修订号。只追加目标栏，不清空其他栏；相同内容去重。
+- `expectedVersion` 来自最近工具结果的 `personalization.version` 或该记忆内容的 `version`，未取得时才调用 `get_context` 查询，不是空间任务修订号。只追加目标栏，不清空其他栏；相同内容去重。
 - 成功需 `code: OK/data.verified: true`，返回 `version/deduplicated/personalization/memory`；不声称用户做过对话确认。再通过 `get_memory` 或 `get_context` 回读。
 - 相同请求重试沿用幂等编号及全部参数；内容变化后不能复用编号。`PERSONALIZATION_CONFLICT` 重新读取，`MEMORY_REVIEW_REQUIRED` 转普通预览确认，`PERSONALIZATION_TOO_LONG` 不自动压缩或覆盖原资料。
 
 ## 结果与异常
 
-统一返回 `code/message/data/auditId`。预览的 `written:false` 不等于完成；失败或超时不冒报。重试保持原参数，冲突先回读，不覆盖新版本。Token 只用于 MCP 连接授权，不出现在正文、文件或日志。
+统一返回 `code/message/data/auditId`。有记忆读取权限时，程序在每个业务工具的 `data.personalization` 中附带最新账号偏好与服务端 `policy`；已完成授权检查后发生业务错误时，在结果顶层附带 `personalization`，原错误 `data` 保持不变。无需为了加载偏好额外调用 `get_context`；没有偏好读取权限时不返回该字段。这是 MCP 结果上下文，不等于外部 Agent 的每次模型请求都会自动注入。
+
+预览的 `written:false` 不等于完成；失败或超时不冒报。重试保持原参数，冲突先回读，不覆盖新版本。Token 只用于 MCP 连接授权，不出现在正文、文件或日志。

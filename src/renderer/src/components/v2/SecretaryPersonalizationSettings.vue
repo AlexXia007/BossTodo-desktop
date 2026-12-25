@@ -13,7 +13,18 @@
       </div>
       <small v-if="addressError || addressNotice" role="status">{{ addressError || addressNotice }}</small>
     </form>
-    <p class="cloud-hint">以下三栏会作为当前账号的秘书前置信息，云端和本机各保留一份。</p>
+    <p class="cloud-hint">保存并同步后，已连接的秘书办理事项时会收到你的最新偏好。</p>
+    <aside class="preference-guide" aria-label="个性化使用说明">
+      <h2>怎样让秘书记住？</h2>
+      <p>想长期记住，就说“请记住：……”或“以后都……”。不需要固定口令；明确的长期习惯由秘书判断是否保存，说“仅本次，不要记住”就不会保存。</p>
+      <details>
+        <summary>查看示例和适用规则</summary>
+        <p>例如：“请记住：以后会议提前 10 分钟和 2 分钟提醒。”“以后回复先说时间，再说事情。”保存成功后，秘书会简短告知，你也能在下面三栏查看或修改。</p>
+        <p>一次性任务、敏感资料不会自动记忆；替换已有习惯时会先核对。你本次明确的要求优先于长期习惯，长期习惯优先于秘书的默认做法。</p>
+        <p>“只问关键问题”“提醒先说时间”可以正常应用；权限、必要确认和结果核验始终保留。信息有歧义时，秘书仍会问清关键问题。</p>
+        <p>需登录同一账号、完成同步，并允许秘书读取记忆。没有连接 BossTodo 的普通聊天，是否自动加载取决于所用 Agent。</p>
+      </details>
+    </aside>
     <p v-if="error" class="feedback error" role="alert">{{ error }}</p>
     <p v-if="notice" class="feedback success" role="status">{{ notice }}</p>
     <form class="personalization-form" @submit.prevent="save">
@@ -106,6 +117,12 @@ onMounted(refresh)
 .heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .heading h1 { margin: 0; font-size: 22px; }
 .cloud-hint { margin: 18px 0; color: #727e8d; font-size: 12px; line-height: 1.6; }
+.preference-guide { margin: 0 0 22px; padding: 14px 16px; border: 1px solid #e1e8f3; border-radius: 9px; background: #f7f9fd; color: #58667b; font-size: 12px; line-height: 1.7; }
+.preference-guide h2 { margin: 0 0 7px; color: #34445d; font-size: 13px; font-weight: 650; }
+.preference-guide p { margin: 6px 0; overflow-wrap: anywhere; }
+.preference-guide details { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e1e8f3; }
+.preference-guide summary { color: #3764b2; cursor: pointer; }
+.preference-guide summary:focus-visible { outline: 2px solid #7a9eea; outline-offset: 3px; border-radius: 2px; }
 .address-form { display: grid; gap: 7px; margin-top: 20px; padding-bottom: 18px; border-bottom: 1px solid #e4e8ed; }
 .address-form label { font-weight: 650; }
 .address-form small { color: #788395; font-weight: 400; }

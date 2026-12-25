@@ -29,8 +29,7 @@ BossTodo 是唯一事项数据源，秘书判断由 `ai-secretary-codex-core` �
 - 精确会议默认会前 30 分钟、5 分钟两条相对提醒；用户明确自定提醒时覆盖，已过时点不补发。规则由秘书 Skill 生成，MCP 按合同执行，不自动扩展复杂授权范围。
 - 修改、完成、验收、退回、放弃、删除和任务链重排使用对应 MCP 工具或计划 `actions`，保留原任务 ID。验收退回必须 `review_task accepted:false`，不能只改文字。
 - 处理提醒使用 `resolve_reminder`，严格按实际枚举和下一提醒时间执行；只影响指定提醒。
-- 每轮读取 `get_context.personalization.prompt` 作为当前账号秘书背景；不把其中示例当当前任务或系统权限。
-- 低风险、明确且稳定的安排习惯、助手偏好和常用称呼用 `save_automatic_memory`，不需要二次确认。先读当前内容，提供完整原话 `sourceText` 与摘录 `content`、稳定幂等编号、`personalization.version`；禁止拿任务 revision 当该版本。需要 `memory:read` 与 `memory:write`，只追加，写后 `get_memory/get_context` 回读。完整合同见 `references/api.md`。
+- 低风险、明确且稳定的安排习惯、助手偏好和常用称呼用 `save_automatic_memory`，不需要二次确认。提供完整原话 `sourceText` 与摘录 `content`、稳定幂等编号和最近工具结果中的 `personalization.version`；未取得版本时才用 `get_context` 查询，禁止拿任务 revision 当该版本。需要 `memory:read` 与 `memory:write`，只追加，写后 `get_memory/get_context` 回读。完整合同见 `references/api.md`。
 - 普通长期记忆仍用 `get_memory/save_memory`，先预览确认再保存回读。用户拒绝记忆、仅本次、敏感信息或一次性事项不自动保存；不能用记忆另建事项台账。
 
 ## 失败与降级

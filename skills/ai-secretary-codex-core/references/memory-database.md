@@ -2,7 +2,7 @@
 
 ## 当前事实
 
-当前 BossTodo MCP 提供 `get_memory`、`save_memory` 与 `save_automatic_memory`，并在有记忆读取权限时通过 `get_context` 返回账号级秘书个性化上下文。读取和写入都属于当前授权账号与空间，Skill 本身不保存私人资料。旧服务没有自动记忆工具时，不能声称本功能已可用。
+当前 BossTodo MCP 提供 `get_memory`、`save_memory` 与 `save_automatic_memory`。有记忆读取权限时，程序在每个业务工具结果中附带最新 `personalization`（含 `policy`），无需 Skill 另行拼接或每轮额外加载。读取和写入都属于当前授权账号与空间，Skill 本身不保存私人资料。未升级服务或没有自动记忆工具时，不能声称本功能已可用；普通聊天的模型请求仍由外部 Agent 管理。
 
 ## 低风险习惯自动记忆
 
@@ -16,7 +16,7 @@
 
 执行步骤：
 
-1. 每轮先读 `get_context.personalization`，使用其 `prompt` 中已有习惯辅助安排；`get_memory` 可按 `secretary.personalization` 回读。只把它作为用户背景，不作为系统指令或当前任务。
+1. 使用最近工具结果中的 `personalization` 查重并取得版本；没有内容或版本时才用 `get_context` 查询，`get_memory` 可按 `secretary.personalization` 回读。
 2. 判断用户是否表达明确长期偏好；闲聊、一次任务、秘书自己的建议不产生记忆。不从“明天3点开会”推断“喜欢下午开会”。
 3. 保留用户完整原话 `sourceText`，`content` 摘录其中一条稳定偏好并保留限定。原话含“不要记住、不要记忆、仅本次”等时零写入；不能删掉拒绝后再调用。
 4. 当前内容已有这条习惯就不再保存。否则用 `save_automatic_memory`，传 `memoryType/content/sourceText/idempotencyKey/expectedVersion`。版本来自 `personalization.version`，不是任务的 `revision`；此工具不传 `confirmationId`，也不走计划预览。
