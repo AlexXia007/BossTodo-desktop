@@ -112,7 +112,7 @@ try {
         packagedLoginUiVerified = $true
         skillInstallAndConflictVerified = $true
         cloudRegistrationAndSyncVerified = $false
-        cloudBlocker = 'Public server advertises protocol 1; client requires protocol 2.'
+        cloudBlocker = 'Public server advertises protocol 1; this package requires protocol 3.'
     }
     $json = $receipt | ConvertTo-Json -Depth 4
     [IO.File]::WriteAllText((Join-Path $output 'package-verification.json'), $json + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))

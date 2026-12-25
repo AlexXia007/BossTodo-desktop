@@ -30,6 +30,10 @@ Windows x64 安装包预发布候选版。安装包和 Skill 压缩包通过 Git
 
   当前公网发现接口仍返回同步协议 1，而该安装包要求协议 3。线上地址预填及打包设置页已验证；服务器升级到兼容协议前，线上注册、登录和同步仍不可用。
 
+- Release gate passed: package/lock version agreement, prerelease version rules, Skill checks and installation-conflict handling, desktop product tests, renderer build, Windows x64 installer, packaged Skills verification and isolated packaged sign-in UI. The Windows binaries are not code-signed in this build environment.
+
+  发布门禁已通过：package/lock 版本一致性、预发布版本规则、Skill 检查及安装冲突处理、桌面产品测试、界面构建、Windows x64 安装包、包内 Skill 核验和隔离环境打包登录页验证。本构建环境未对 Windows 程序进行代码签名。
+
 ## Unreleased / 未发布
 
 These changes are present on the `bosstodo` source branch. No new installer or compatible public cloud deployment is included.

@@ -11,6 +11,8 @@ assert.equal(compareVersions('2.0.5', '2.0.4'), 1);
 assert.equal(compareVersions('2.0.2', '2.0.3'), -1);
 assert.equal(compareVersions('3.0.0-dev.1', '3.0.0-dev.2'), -1);
 assert.equal(compareVersions('3.0.0', '3.0.0-dev.2'), 1);
+assert.equal(compareVersions('3.0.0-dev.2', '3.0.0-rc.1'), -1);
+assert.equal(compareVersions('3.0.0-rc.1', '3.0.0'), -1);
 assert.equal(compareVersions('2.0', '3.0.0'), null);
 if (build.publish) {
   assert(build.publish.some(provider => provider.provider === 'generic'
