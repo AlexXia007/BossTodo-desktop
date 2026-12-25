@@ -6,6 +6,8 @@
 
 `node scripts/verify-readme-assets.cjs` checks that README and product-story product image references target this set and match the local capture manifest. Images are distributed as immutable assets in the `boss-todo-ui-2026-12-25` showcase release; no installer is attached. The three dialogue cards still reference the previously recorded model conversations and are not new model evaluations.
 
+The README introduction and product sections use English followed by a matching Chinese paragraph. Screenshot alt text is bilingual. `CHANGELOG.md` records user-facing release changes in both languages; keep the Unreleased section distinct from published GitHub releases and never describe source-only updates as installer or cloud deployments.
+
 The current source also includes tested data settings/updater behavior and independent secretary/display names. The existing `3.0.0-dev.2` binary predates these changes. Capturing these screens does not establish public cloud deployment, model behavior or an updated installer.
 
 ## Current development source: owner defaults and navigation
