@@ -1,0 +1,272 @@
+{
+  "provenance": "Previously recorded model planning examples; this fixture does not call a model or a production service.",
+  "fictional": true,
+  "scenarios": [
+    {
+      "scenarioId": "meeting",
+      "simulatedNow": "2026-12-14T14:00:00+08:00",
+      "user": "一个小时以后我要开客户方案会。",
+      "demoContext": "演示账号已经确认的会议习惯：提前10分钟提醒准备，提前3分钟提醒入场。优先应用账号习惯，会议材料为客户方案。",
+      "assistantReply": "建议今天（12月14日）15:00 开客户方案会，14:50 提醒准备客户方案，14:57 提醒入场。待您确认，尚未写入。",
+      "plan": {
+        "mainTask": {
+          "ref": "customer_proposal_meeting",
+          "title": "参加客户方案会",
+          "ownerType": "boss",
+          "ownerContactKey": null,
+          "scheduleMode": "point",
+          "dueAt": "2026-12-14T15:00:00+08:00",
+          "detail": "会议材料：客户方案。结束时间未指定。",
+          "expectedResult": "参加客户方案会并完成方案沟通。",
+          "acceptanceRequired": false,
+          "dependsOn": [],
+          "reminders": [
+            {
+              "kind": "do",
+              "rule": {
+                "mode": "relative",
+                "beforeMinutes": 10
+              },
+              "message": "15:00 开客户方案会，请准备客户方案。",
+              "reason": "按账号习惯，提前10分钟提醒准备。",
+              "nextAction": "检查客户方案及参会准备。"
+            },
+            {
+              "kind": "do",
+              "rule": {
+                "mode": "relative",
+                "beforeMinutes": 3
+              },
+              "message": "客户方案会将在3分钟后开始，请准备入场。",
+              "reason": "按账号习惯，提前3分钟提醒入场。",
+              "nextAction": "进入会议，准备开始方案沟通。"
+            }
+          ]
+        },
+        "subtasks": []
+      },
+      "contacts": []
+    },
+    {
+      "scenarioId": "delegation",
+      "simulatedNow": "2026-12-14T14:00:00+08:00",
+      "user": "小王负责客户方案，12月15日下午五点前给我，交之前提醒我确认一下进度。小王是演示团队的项目负责人，可以保存这个联系人。先给我看安排。",
+      "demoContext": "虚构内部同事，材料交付后老板验收，不替老板联系同事。",
+      "assistantReply": "建议：小王于2026年12月15日17:00前交付客户方案，16:00提醒您联系小王确认进度；交付后由您验收。联系人拟保存为“演示团队项目负责人小王”。以上仅为待确认安排，尚未保存或通知。",
+      "plan": {
+        "mainTask": {
+          "ref": "customer_proposal",
+          "title": "完成并确认客户方案",
+          "ownerType": "boss",
+          "ownerContactKey": null,
+          "scheduleMode": "none",
+          "detail": "小王负责制作并交付客户方案，交付后由您验收；您的验收时间暂未指定。",
+          "expectedResult": "收到客户方案并由您确认可用。",
+          "acceptanceRequired": true,
+          "dependsOn": [],
+          "reminders": []
+        },
+        "subtasks": [
+          {
+            "ref": "deliver_proposal",
+            "title": "制作并交付客户方案",
+            "ownerType": "contact",
+            "ownerContactKey": "xiaowang",
+            "scheduleMode": "point",
+            "dueAt": "2026-12-15T17:00:00+08:00",
+            "detail": "小王于截止时间前向您交付客户方案。",
+            "expectedResult": "客户方案已交付，供您验收。",
+            "acceptanceRequired": false,
+            "dependsOn": [],
+            "reminders": [
+              {
+                "kind": "follow_up",
+                "rule": {
+                  "mode": "relative",
+                  "beforeMinutes": 60
+                },
+                "message": "请联系小王，确认客户方案进度及能否于今天17:00前交付。",
+                "reason": "在交付截止前1小时确认进度，留出处理延误的余量。",
+                "nextAction": "确认预计交付时间；如有风险，记录原因和调整建议。"
+              }
+            ]
+          }
+        ]
+      },
+      "contacts": [
+        {
+          "key": "xiaowang",
+          "name": "小王",
+          "title": "演示团队项目负责人",
+          "relationType": "internal"
+        }
+      ]
+    },
+    {
+      "scenarioId": "project",
+      "simulatedNow": "2026-12-14T14:00:00+08:00",
+      "user": "12月14日这一周做完星河客户提案：周一09:00到12:00我收齐需求，周二小王整理报价，周三小李完成演示稿，周四上午十点我审定，周五下午三点我向客户汇报。报价和演示稿都要先拿到需求，审定前两份材料都齐全，审定后再汇报。小王是项目负责人，小李是设计师，可以保存为联系人。报价和演示稿分别在交付日17:00前给我，交付前一小时提醒我确认进度；审定提前15分钟提醒；汇报提前30分钟和5分钟提醒。先给我看计划。",
+      "demoContext": "虚构客户和同事。整体结果是完成客户提案汇报。不能添加未经交代的外发动作。周一需求时段已过，保留为老板给的项目计划背景，不补发过去提醒。",
+      "assistantReply": "建议按以下计划推进，尚未写入：12月14日09:00—12:00收齐需求（已过，仅保留计划背景，不补提醒）；15日小王交报价、16日小李交演示稿，均17:00截止，分别16:00提醒您确认进度；17日10:00您审定，09:45提醒；18日15:00您向客户汇报，14:30提醒准备、14:55提醒入场。两份材料均依赖需求，审定依赖两份材料，汇报依赖审定。小王、小李拟保存为内部联系人，请确认本版计划。",
+      "plan": {
+        "mainTask": {
+          "ref": "proposal",
+          "title": "完成星河客户提案汇报",
+          "ownerType": "boss",
+          "ownerContactKey": null,
+          "scheduleMode": "none",
+          "detail": "完成需求收集、报价、演示稿、老板审定及客户汇报；不增加外发动作。联系人及计划均待确认。",
+          "expectedResult": "基于收齐的需求形成报价和演示稿，经老板审定后完成向星河客户的提案汇报。",
+          "acceptanceRequired": false,
+          "dependsOn": [],
+          "reminders": []
+        },
+        "subtasks": [
+          {
+            "ref": "requirements",
+            "title": "收齐星河客户需求",
+            "ownerType": "boss",
+            "ownerContactKey": null,
+            "scheduleMode": "range",
+            "startAt": "2026-12-14T09:00:00+08:00",
+            "endAt": "2026-12-14T12:00:00+08:00",
+            "detail": "保留老板给定的周一需求收集时段作为项目计划背景；当前已过该时段，不补发提醒，不据此认定已经完成。",
+            "expectedResult": "需求收齐，可供报价及演示稿制作使用。",
+            "acceptanceRequired": false,
+            "dependsOn": [],
+            "reminders": []
+          },
+          {
+            "ref": "quotation",
+            "title": "整理星河客户提案报价",
+            "ownerType": "contact",
+            "ownerContactKey": "wang",
+            "scheduleMode": "point",
+            "dueAt": "2026-12-15T17:00:00+08:00",
+            "detail": "拿到需求后整理报价，周二17:00前交给老板。",
+            "expectedResult": "老板收到可供审定的完整报价。",
+            "acceptanceRequired": false,
+            "dependsOn": [
+              "requirements"
+            ],
+            "reminders": [
+              {
+                "kind": "follow_up",
+                "rule": {
+                  "mode": "relative",
+                  "beforeMinutes": 60
+                },
+                "message": "请联系小王确认报价进度及17:00前能否交付。",
+                "reason": "报价截止前一小时确认进度。",
+                "nextAction": "确认交付时间；如有风险，记录缺口及影响。"
+              }
+            ]
+          },
+          {
+            "ref": "presentation",
+            "title": "完成星河客户提案演示稿",
+            "ownerType": "contact",
+            "ownerContactKey": "li",
+            "scheduleMode": "point",
+            "dueAt": "2026-12-16T17:00:00+08:00",
+            "detail": "拿到需求后完成演示稿，周三17:00前交给老板。",
+            "expectedResult": "老板收到可供审定的完整演示稿。",
+            "acceptanceRequired": false,
+            "dependsOn": [
+              "requirements"
+            ],
+            "reminders": [
+              {
+                "kind": "follow_up",
+                "rule": {
+                  "mode": "relative",
+                  "beforeMinutes": 60
+                },
+                "message": "请联系小李确认演示稿进度及17:00前能否交付。",
+                "reason": "演示稿截止前一小时确认进度。",
+                "nextAction": "确认交付时间；如有风险，记录缺口及影响。"
+              }
+            ]
+          },
+          {
+            "ref": "approval",
+            "title": "审定星河客户提案报价和演示稿",
+            "ownerType": "boss",
+            "ownerContactKey": null,
+            "scheduleMode": "point",
+            "dueAt": "2026-12-17T10:00:00+08:00",
+            "detail": "报价及演示稿均齐全后，由老板审定，作为客户汇报的前置节点。",
+            "expectedResult": "报价和演示稿审定通过，形成可用于客户汇报的版本。",
+            "acceptanceRequired": false,
+            "dependsOn": [
+              "quotation",
+              "presentation"
+            ],
+            "reminders": [
+              {
+                "kind": "do",
+                "rule": {
+                  "mode": "relative",
+                  "beforeMinutes": 15
+                },
+                "message": "10:00审定星河客户提案，请准备报价和演示稿。",
+                "reason": "按要求提前15分钟提醒审定准备。",
+                "nextAction": "核对两份材料齐全，并于10:00审定。"
+              }
+            ]
+          },
+          {
+            "ref": "report",
+            "title": "向星河客户汇报提案",
+            "ownerType": "boss",
+            "ownerContactKey": null,
+            "scheduleMode": "point",
+            "dueAt": "2026-12-18T15:00:00+08:00",
+            "detail": "审定通过后，使用审定版本向星河客户汇报；未提供结束时间，不推定时长。",
+            "expectedResult": "完成向星河客户的提案汇报。",
+            "acceptanceRequired": false,
+            "dependsOn": [
+              "approval"
+            ],
+            "reminders": [
+              {
+                "kind": "do",
+                "rule": {
+                  "mode": "relative",
+                  "beforeMinutes": 30
+                },
+                "message": "15:00向星河客户汇报提案，请准备审定版材料。",
+                "reason": "汇报前30分钟留出准备时间。",
+                "nextAction": "检查报价和演示稿，做好汇报准备。"
+              },
+              {
+                "kind": "do",
+                "rule": {
+                  "mode": "relative",
+                  "beforeMinutes": 5
+                },
+                "message": "距星河客户提案汇报还有5分钟，请准备入场。",
+                "reason": "汇报前5分钟提醒入场。",
+                "nextAction": "携带或打开审定版材料，准时开始汇报。"
+              }
+            ]
+          }
+        ]
+      },
+      "contacts": [
+        {
+          "key": "wang",
+          "name": "小王",
+          "title": "项目负责人",
+          "relationType": "internal"
+        },
+        {
+          "key": "li",
+          "name": "小李",
+          "title": "设计师",
+          "relationType": "internal"
+        }
+      ]
+    }
+  ]
+}

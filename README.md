@@ -10,13 +10,19 @@
 
 **把这些牵挂，交给 BossTodo。** 通过你已授权的 AI Agent 说出安排，秘书理清负责人、时间和下一步；BossTodo 记住事项、按时提醒，把每次跟进和进展接在一起。
 
-![BossTodo真实演示工作台：会议、委派事项和客户提案集中查看](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/01-workspace-meeting.png)
+![BossTodo真实演示工作台：会议、委派事项和客户提案集中查看](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/01-workspace-meeting.png)
 
-> 开发版 **3.0.0-dev.2** · **MIT 开源** · [安装秘书 Skills 与连接 MCP](docs/AGENT-INSTALL.md) · [完整演示与配图说明](docs/PRODUCT-STORY.md)
+> **MIT 开源** · 当前开发源码 · [安装秘书 Skills 与连接 MCP](docs/AGENT-INSTALL.md) · [完整演示与配图说明](docs/PRODUCT-STORY.md)
 >
-> 以下为虚构数据的演示。对话图来自真实模型规划回复，产品图来自实际运行的 Electron 客户端；演示使用模拟日期，不涉及真实客户和同事。
+> 产品截图已于 **2026-12-25** 用当前源码重新运行截取。以下均为虚构数据，使用模拟日期；AI 对话图沿用此前实际模型规划记录。现有 `3.0.0-dev.2` 安装包是历史版本，新源码功能尚未重新打包。
 
 Windows 安装包包含两份秘书 Skill。给 Agent 单独部署可下载 Skills 压缩包，或按 [Skill 清单](docs/SKILL-INVENTORY.md)和[安装指南](docs/AGENT-INSTALL.md)操作。
+
+## 打开以后，先看清今天的事
+
+**收集箱、今天、明天、最近 7 天、全部**，五个时间入口常驻。任务状态默认收起，需要时再展开；昨天、后天和自定天数也能加入导航。日常先看事情，细分时再筛选。
+
+![当前版本的自定义导航：可选任务状态、责任视图和时间快捷入口](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/11-sidebar-options.png)
 
 ## 一小时后有会，秘书先替你留出准备时间
 
@@ -36,7 +42,7 @@ Windows 安装包包含两份秘书 Skill。给 Agent 单独部署可下载 Skil
 
 提醒出现时，会议名称、材料和当前该做什么都在眼前。
 
-![真实会前提醒：客户方案、准备目标与操作按钮](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/06-meeting-alert.png)
+![真实会前提醒：客户方案、准备目标与操作按钮](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/06-meeting-alert.png)
 
 *10/3 分钟是本次演示账号预先确认的个人习惯。你也可以指定会前 30、15 分钟等节奏，AI 按你的习惯安排。*
 
@@ -46,11 +52,11 @@ Windows 安装包包含两份秘书 Skill。给 Agent 单独部署可下载 Skil
 
 谁来做、什么时候交、你什么时候跟进，放在同一件事里。这个例子中，AI 建议交付前一小时提醒你确认进度，给可能的调整留出时间。
 
-![真实跟进提醒：确认小王的交付进度，留出处理延误的余量](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/07-follow-up.png)
+![真实跟进提醒：确认小王的交付进度，留出处理延误的余量](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/07-follow-up.png)
 
-问过了，对方还没给结果？点 **“已跟进，等结果”**，顺手记下一句，再选下次什么时候看回复。
+问过了，对方还没给结果？点 **“已联系，等回复”**，选下次什么时候看回复；有需要，再补一句进展。
 
-![实际等待回复界面：记录跟进情况，安排下一次提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/08-waiting-reply.png)
+![实际等待回复界面：记录跟进情况，安排下一次提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/08-waiting-reply.png)
 
 **“我问过了”之后，还有人替你记得“什么时候再看”。** 本次演示选择 30 分钟后，回读确认原事项保留了联系记录，并排上下一次等待回复提醒。
 
@@ -64,17 +70,25 @@ Windows 安装包包含两份秘书 Skill。给 Agent 单独部署可下载 Skil
 
 **任务节点、负责人、提醒和先后关系，放到一张时间线上。** 你看得见整件事，也找得到现在该推进的那一步。
 
-![真实计划视图：客户提案的负责人、提醒标记、交付节点和前置依赖](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/03-project-plan.png)
+![真实计划视图：客户提案的负责人、提醒标记、交付节点和前置依赖](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/03-project-plan.png)
 
 从一天切到一周，会议、交付和自己的工作也能放进日历一起看。
 
-![BossTodo日历：会议、交付和项目日程一起查看](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/04-calendar.png)
+![BossTodo日历：会议、交付和项目日程一起查看](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/04-calendar.png)
 
 ## 后续有人惦记，眼前更能专注
 
 把当前这一件事做好。番茄专注、正计时、迷你模式和沉浸模式，陪你把注意力放回工作本身。
 
-![BossTodo番茄专注：当前专注计时界面](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/05-focus.png)
+![BossTodo番茄专注：当前专注计时界面](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/05-focus.png)
+
+## 让秘书按你的习惯办事
+
+会议提前多久提醒，回复先说时间还是先说结论，都可以在“秘书个性化”里填写。也可以明确交代“请记住：以后会议提前 10 分钟和 2 分钟提醒”；一次性的要求，说“仅本次，不要记住”。
+
+**界面上显示“我”，秘书对话中称呼“夏总”。** 显示名称和秘书称呼分开设置，各自保存。当前源码已接通账号偏好和 MCP 传递；使用时需要部署匹配服务、连接 Agent，并授权读取记忆。
+
+![当前秘书个性化：界面显示名称与秘书称呼分开设置](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/10-personalization.png)
 
 ## 给需要亲自把事情推进的人
 
@@ -90,13 +104,11 @@ Windows 安装包包含两份秘书 Skill。给 Agent 单独部署可下载 Skil
 
 当前公开仓库提供桌面端、两份秘书 Skills、MCP 工具合同和安装说明。任务、子任务、联系人、日历、重复规则、提醒、进展、验收返工和专注功能已有实现；账号同步与远程 MCP 需要兼容服务。团队空间、共享清单和完整截图交办流程仍在开发范围内。
 
-登录框预填公网 BossTodo 地址。当前云端发现接口声明同步协议 1，而此客户端要求协议 2；兼容服务升级前，登录会被协议校验阻止。详情见 [连接说明与兼容状态](docs/AGENT-INSTALL.md)。
-
-登录框默认预填公网 BossTodo 地址。当前云端发现接口仍声明同步协议 1，而此桌面版要求协议 2；协议校验会阻止不兼容服务完成登录和同步。升级客户端不会绕过此检查。详见 [连接说明与兼容状态](docs/AGENT-INSTALL.md#current-public-service-status)。
+登录框默认预填公网 BossTodo 地址。**当前开发源码要求同步协议 3**，需要匹配服务；历史 `3.0.0-dev.2` 安装包使用协议 2。源码更新不代表公网服务或安装包已同步升级，连接前请核对[服务兼容状态](docs/AGENT-INSTALL.md#current-public-service-status)。
 
 **装好秘书的两部分：** [ai-secretary-codex-core](skills/ai-secretary-codex-core/SKILL.md) 负责理解与安排，[bosstodo-mcp](skills/bosstodo-mcp/SKILL.md) 负责连接与操作。两份 Skill 的全部引用文件随源码、Windows 安装包与[独立 Skills 压缩包](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-dev.2/BossTodo-Skills-3.0.0-dev.2.zip)提供。按[安装与 MCP 配置指南](docs/AGENT-INSTALL.md)安装后，在 Agent 中配置连接并验证。
 
-[查看三组实际AI规划、九张产品截图和演示方法 →](docs/PRODUCT-STORY.md)
+[查看三组历史实际 AI 规划、十一张当前产品截图和演示方法 →](docs/PRODUCT-STORY.md)
 
 ## 本地开发
 

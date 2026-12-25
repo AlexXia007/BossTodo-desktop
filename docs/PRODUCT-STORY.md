@@ -22,6 +22,8 @@
 
 ## 截图矩阵
 
+产品图于 2026-12-25 从当前开发源码重新截取，使用相同的虚构场景和固定演示日期；AI 对话图保留原有真实模型规划记录，本次没有重新调用模型。当前产品图发布在 `boss-todo-ui-2026-12-25`，历史对话图保留在 `boss-todo-story-2026-12-21`。
+
 | 图 | 资产 | 页面目的 | 证据 |
 | --- | --- | --- | --- |
 | 1 | meeting-ai-dialog.png | 展示自然语言到模型提醒计划 | 实际模型响应，带虚构账号偏好和待确认状态 |
@@ -36,6 +38,8 @@
 | 10 | 04-calendar.png | 展示日历 | 同一隔离演示实例 |
 | 11 | 01-workspace-meeting.png | 展示日常工作台 | 任务、责任、状态和项目全景 |
 | 12 | 05-focus.png | 展示番茄专注 | 同一隔离演示实例 |
+| 13 | 10-personalization.png | 区分界面名称与秘书称呼 | 真实设置页，使用虚构称呼，保存后回读 |
+| 14 | 11-sidebar-options.png | 展示精简侧栏与可选入口 | 默认状态隐藏，五个时间入口及自定义开关 |
 
 ## 可信边界
 
@@ -48,7 +52,7 @@
 
 ## 验收口径
 
-每个主张至少对应模型原始结构化输出、隔离数据库回读或真实 Electron 截图之一。首页只放能读清的核心图；实际文件和校验范围列于 docs/VALIDATION.md。文案、时刻和责任人与演示记录一致。
+每个主张至少对应模型原始结构化输出、隔离数据库回读或真实 Electron 截图之一。首页只放能读清的核心图；实际文件和校验范围列于 docs/VALIDATION.md。文案、时刻和责任人与演示记录一致。运行 `node scripts/capture-product-screenshots.cjs` 可在隔离资料库重新截取产品图，输出到 `output/readme-current/`；该命令不会生成新模型回复。
 
 本次是“真实模型规划 + 已核对方案的隔离桌面演示”，不是生产账号上通过远程 MCP 完成的全链路对话验收。模型在受保护的现有连接中读取项目秘书规划规则，返回结构化草案；演示程序把联系人引用映射为样例 ID，经客户端现有 IPC 写入独立资料库后回读。没有对真实用户资料执行任务。
 
@@ -60,19 +64,19 @@
 
 ![真实模型的会议规划回复，图中披露演示账号偏好与虚构时间](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/meeting-ai-dialog.png)
 
-![客户端实际保存的会议时间和会前10分钟、3分钟提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/02-meeting-reminders.png)
+![客户端实际保存的会议时间和会前10分钟、3分钟提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/02-meeting-reminders.png)
 
-![演示时钟推进至14:50后出现的真实会前准备提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/06-meeting-alert.png)
+![演示时钟推进至14:50后出现的真实会前准备提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/06-meeting-alert.png)
 
 ### 委派：交付前跟进，问过之后继续等回复
 
 ![真实模型委派规划：小王交付、老板验收，明确仍待确认](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/delegation-ai-dialog.png)
 
-![真实跟进提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/07-follow-up.png)
+![真实跟进提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/07-follow-up.png)
 
-![已跟进后选择下一次看回复的时间](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/08-waiting-reply.png)
+![已跟进后选择下一次看回复的时间](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/08-waiting-reply.png)
 
-![回到原事项查看联系记录与16:30后续提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/09-follow-up-history.png)
+![回到原事项查看联系记录与16:30后续提醒](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/09-follow-up-history.png)
 
 本次 16:00 跟进后选择 30 分钟，客户端回读的下一次等待回复提醒为 16:30；原事项 ID 保持一致。回复后是否为最终结果、是否需要重新判断，由老板记录和已授权 Agent 继续办理。
 
@@ -80,12 +84,18 @@
 
 ![实际AI规划输入与回复：一周客户提案的负责人、时点、提醒和前置关系](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/project-ai-dialog.png)
 
-![真实计划视图中的负责人、前置事项和提醒标记](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/03-project-plan.png)
+![真实计划视图中的负责人、前置事项和提醒标记](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/03-project-plan.png)
 
 ### 日常总览与专注
 
-![真实任务工作台](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/01-workspace-meeting.png)
+![真实任务工作台](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/01-workspace-meeting.png)
 
-![真实日历视图](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/04-calendar.png)
+![真实日历视图](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/04-calendar.png)
 
-![真实番茄专注界面](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-story-2026-12-21/05-focus.png)
+![真实番茄专注界面](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/05-focus.png)
+
+### 当前导航与个性化
+
+![当前自定义导航，保留五个时间入口，状态和更多入口按需展开](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/11-sidebar-options.png)
+
+![界面显示名称与秘书称呼独立设置](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/10-personalization.png)

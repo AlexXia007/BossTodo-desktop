@@ -1,5 +1,13 @@
 # Public source validation
 
+## Current README screenshots: 2026-12-25
+
+`node scripts/capture-product-screenshots.cjs` runs the current Electron source with a new temporary profile, fictional fixtures and a fixed simulated timeline. It verifies the compact sidebar (收集箱、今天、明天、最近 7 天、全部、我负责、我分配), hidden status section, meeting reminder offsets, project dependencies and follow-up readback before completing the report. It captures eleven product images, including the independent interface/secretary name settings and custom navigation.
+
+`node scripts/verify-readme-assets.cjs` checks that README and product-story product image references target this set and match the local capture manifest. Images are distributed as immutable assets in the `boss-todo-ui-2026-12-25` showcase release; no installer is attached. The three dialogue cards still reference the previously recorded model conversations and are not new model evaluations.
+
+The current source also includes tested data settings/updater behavior and independent secretary/display names. The existing `3.0.0-dev.2` binary predates these changes. Capturing these screens does not establish public cloud deployment, model behavior or an updated installer.
+
 ## Current development source: owner defaults and navigation
 
 The current source uses sync protocol 3 / @bosstodo/sync-contract 3.0.0. Responsibility accepts only boss or contact; omitted owners default to boss, including children. Existing delegated ownership survives ordinary edits and hierarchy moves. Deleting a contact explicitly returns its assigned tasks to boss with identity events. Multi-person rework with no unique prior deliverer stays with boss and keeps its attention flag. These changes require a matching server and do not upgrade an existing database or production deployment.
