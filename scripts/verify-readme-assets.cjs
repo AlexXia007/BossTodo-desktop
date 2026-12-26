@@ -11,7 +11,7 @@ assert.equal(report.captures.length, 11);
 assert.equal(report.productionDataTouched, false);
 const assets = new Map(report.captures.map(item => [item.file, item]));
 const referenced = new Set();
-for (const file of ['README.md', 'docs/PRODUCT-STORY.md']) {
+for (const file of ['README.md', 'README.en.md', 'docs/PRODUCT-STORY.md']) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   for (const match of text.matchAll(/!\[[^\]]*\]\((https:\/\/[^)]+)\)/g)) {
     const url = new URL(match[1]);

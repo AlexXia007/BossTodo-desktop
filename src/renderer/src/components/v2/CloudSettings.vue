@@ -8,6 +8,7 @@ import CloudRecoveryPanel from './CloudRecoveryPanel.vue'
 import { useCloudRecovery } from '@/composables/useCloudRecovery'
 
 const api = window.bosstodo
+defineEmits(['connect-agent'])
 const {
   state, serverUrl, developmentHelp, error, notice, busy, devices, deviceProfileId,
   activeProfile, accountStatus, syncPhase, canSync, phaseLabel, syncSummary, syncHint, sync, login, logout, switchToLogin, requestDeletion,
@@ -52,6 +53,7 @@ function regionLabel(value) {
       <div v-if="state?.conflictCount"><dt>待处理冲突</dt><dd class="warning">{{ state.conflictCount }} 组，本地修改已保留</dd></div>
     </dl>
     <div v-if="signedIn" class="row-actions">
+      <button class="primary" @click="$emit('connect-agent')">连接 AI 秘书</button>
       <button v-if="canSync" class="secondary" :disabled="busy" @click="sync"><RefreshCw :size="16" />{{ syncPhase === 'error' ? '重试同步' : '立即同步' }}</button>
       <button v-if="signedIn && state?.conflictCount" class="secondary" :disabled="busy" @click="showConflicts">处理同步差异</button>
     </div>
@@ -74,6 +76,7 @@ function regionLabel(value) {
       </details>
     </div>
     <form v-if="!signedIn" class="login-form" @submit.prevent="login">
+      <span>新用户请在浏览器中选择「注册」。登录后回到这里，连接你的 AI 秘书。</span>
       <label for="cloud-service-url">云服务地址</label>
       <div class="login-fields">
         <input id="cloud-service-url" v-model="serverUrl" type="url" :placeholder="state?.defaultServerUrl || 'https://ai.zhongcaowa.cn/bosstodo'" :disabled="busy" required autocomplete="url" />

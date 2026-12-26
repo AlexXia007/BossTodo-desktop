@@ -69,8 +69,8 @@ function moveTab(event) {
       </nav>
       <div :id="`account-panel-${section}`" class="account-content" role="tabpanel" :aria-labelledby="`account-tab-${section}`" tabindex="0">
         <AccountSettings v-if="section === 'profile' || section === 'security'" :key="`account-settings-${section}`" :initial-section="section" />
-        <CloudSettings v-else-if="section === 'sync'" key="cloud-settings" />
-        <AgentAccessSettings v-else key="agent-settings" />
+        <CloudSettings v-else-if="section === 'sync'" key="cloud-settings" @connect-agent="section = 'agent'" />
+        <AgentAccessSettings v-else key="agent-settings" @sign-in="section = 'sync'" />
       </div>
     </div>
   </section>

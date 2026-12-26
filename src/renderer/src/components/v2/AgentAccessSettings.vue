@@ -1,8 +1,10 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { Check, Copy, KeyRound, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-vue-next'
+import { Check, Copy, Download, KeyRound, Plus, RefreshCw, ShieldCheck } from 'lucide-vue-next'
+import { agentSetup, skillsUrl } from '@/utils/agent-setup'
 
 const api = window.bosstodo
+defineEmits(['sign-in'])
 const connection = ref(null)
 const agents = ref([])
 const busy = ref(false)
@@ -10,16 +12,17 @@ const saving = ref(false)
 const error = ref('')
 const notice = ref('')
 const copiedTarget = ref('')
-const newName = ref('')
+const newName = ref('Codex')
 const editingId = ref('')
 const editingName = ref('')
 let unsubscribe
 let version = 0
 
-const scopes = [
-  'tasks:read', 'tasks:write', 'contacts:read', 'contacts:write',
-  'reminders:read', 'reminders:write', 'memory:read', 'memory:write', 'audit:read'
-]
+const scopeLabels = {
+  'tasks:read': '查看事项', 'tasks:write': '修改事项', 'contacts:read': '查看联系人', 'contacts:write': '修改联系人',
+  'reminders:read': '查看提醒', 'reminders:write': '修改提醒', 'memory:read': '读取记忆', 'memory:write': '保存记忆', 'audit:read': '查看操作记录'
+}
+const scopes = ref(Object.keys(scopeLabels))
 
 function messageOf(cause, fallback = '暂时无法连接云端，请检查账号与网络') {
   const message = String(cause?.message || '').replace(/^Error invoking remote method '[^']+': /, '')
@@ -63,6 +66,8 @@ async function refresh() {
 
 async function copyText(value, target, success) {
   error.value = ''
+  notice.value = ''
+  copiedTarget.value = ''
   try {
     await api.clipboard.writeText(value)
     copiedTarget.value = target
@@ -71,7 +76,7 @@ async function copyText(value, target, success) {
       if (copiedTarget.value === target) copiedTarget.value = ''
     }, 1800)
   } catch {
-    error.value = '未能复制，请选中内容后手动复制'
+    error.value = '复制失败，请重试。剪贴板里仍可能是上次的内容。'
   }
 }
 
@@ -79,46 +84,17 @@ function copyAddress() {
   return copyText(connection.value.mcpUrl, 'address', 'MCP 地址已复制')
 }
 
-function copyAgent(agent) {
-  if (!agent.token) {
-    notice.value = '这个 Key 只在创建时显示；如需接入，请重新创建连接'
-    return
+function copyAgent() {
+  try {
+    return copyText(agentSetup(connection.value.mcpUrl), 'setup', '已复制 MCP 接入配置与 Skill 安装指令，可发给 Agent，不含密钥。')
+  } catch {
+    error.value = '请先核对 MCP 地址，复制指令不包含私密参数。'
   }
-  if (!connection.value?.mcpUrl) {
-    error.value = 'MCP 地址暂时不可用，请刷新后重试'
-    return
-  }
-  const mcpUrl = connection.value.mcpUrl
-  const configJson = JSON.stringify({
-    mcpServers: {
-      bosstodo: {
-        url: mcpUrl,
-        headers: { Authorization: `Bearer ${agent.token}` }
-      }
-    }
-  }, null, 2)
-  const manifest = [
-    'BossTodo MCP 接入配置',
-    '',
-    '请把下面内容添加到当前 Agent 的 MCP 设置中，然后重新加载 MCP 服务。',
-    '这段内容用于 MCP 配置入口，不是普通聊天消息；如果当前 Agent 不能修改 MCP 注册表，请明确提示“尚未挂载”。',
-    '',
-    '服务名：bosstodo',
-    '传输：Streamable HTTP',
-    `MCP 地址：${mcpUrl}`,
-    '认证方式：Bearer Token',
-    '',
-    '如果当前 Agent 支持 JSON 导入，请导入下面的配置：',
-    configJson,
-    '',
-    '环境变量：',
-    `BOSSTODO_MCP_URL=${mcpUrl}`,
-    `BOSSTODO_MCP_TOKEN=${agent.token}`,
-    '',
-    '配置完成后只调用 get_context 验证连接，不要回显 Token，不要执行写入操作。',
-    '只有工具列表中出现 BossTodo MCP 且 get_context 返回成功，才算连接完成。'
-  ].join('\n')
-  return copyText(manifest, `agent-${agent.agent_id}`, '已复制 MCP 接入配置，请粘贴到 Agent 的 MCP 设置')
+}
+
+async function downloadSkills() {
+  try { await api.app.openExternal(skillsUrl) }
+  catch { error.value = '无法打开浏览器，请从 BossTodo 的 GitHub 发布页下载 Skill 包。' }
 }
 
 function copyToken(agent) {
@@ -126,10 +102,11 @@ function copyToken(agent) {
     notice.value = '这个 Key 只在创建时显示；如需接入，请重新创建连接'
     return
   }
-  return copyText(agent.token, `token-${agent.agent_id}`, 'Agent Key 已复制')
+  return copyText(agent.token, `token-${agent.agent_id}`, '已复制密钥。请仅粘贴到助手的密钥设置，不要发送到对话中。')
 }
 
 async function createAgent() {
+  if (saving.value || !scopes.value.length) return
   const name = newName.value.trim()
   if (!name) {
     error.value = '请先填写 Agent 名称'
@@ -146,17 +123,16 @@ async function createAgent() {
     const result = await api.cloud.agentCreate({
       name,
       clientId: clientIdFor(name),
-      scopes
+      scopes: [...scopes.value]
     })
-    await refresh()
     const id = result.agentId
-    const index = agents.value.findIndex(item => item.agent_id === id)
-    if (index >= 0) agents.value[index] = { ...agents.value[index], token: result.token }
-    else agents.value = [...agents.value, {
+    if (!id || !result.token) throw new Error('未收到密钥，请刷新查看授权状态')
+    if (!connection.value) return
+    agents.value = [{
       agent_id: id, client_id: result.clientId || '', display_name: name, status: 'active', token: result.token
-    }]
+    }, ...agents.value.filter(agent => agent.agent_id !== id)]
     newName.value = ''
-    notice.value = '已创建连接，请马上复制；离开此页后 Key 不再显示'
+    notice.value = '已授权。先保存新密钥，再复制安装指令给 Agent。'
   } catch (cause) {
     error.value = messageOf(cause, '创建 Agent Key 未完成，请稍后重试')
   } finally {
@@ -221,7 +197,7 @@ async function deleteAgent(agent) {
 onMounted(() => {
   void refresh()
   unsubscribe = api.events.onCloudState(state => {
-    if (!state.access?.allowed) {
+    if (!state.access?.allowed || state.access.guest) {
       version++
       connection.value = null
       agents.value = []
@@ -237,12 +213,24 @@ onBeforeUnmount(() => { version++; unsubscribe?.() })
 <template>
   <section class="agent-settings" aria-label="Agent Key 管理">
     <header class="agent-heading">
-      <div><h2>Agent 连接</h2><p>让 Codex、豆包等 Agent 安全连接你的 BossTodo</p></div>
+      <div><h2>Agent 连接</h2><p>用 Codex、Claude Code、WorkBuddy 等兼容助手安排会议、跟进交付。</p></div>
       <button class="icon-button" title="重新检查" :disabled="busy || saving" @click="refresh"><RefreshCw :size="17" /></button>
     </header>
     <p v-if="error" class="feedback error" role="alert">{{ error }}</p>
     <p v-if="notice" class="feedback success" role="status">{{ notice }}</p>
     <p v-if="busy" class="loading" role="status">正在读取云端授权…</p>
+
+    <div v-for="agent in agents.filter(item => item.token)" :key="agent.agent_id" class="token-box">
+      <span>{{ agent.display_name }} 的密钥仅本次可取。请保存到助手的安全设置或 BOSSTODO_MCP_TOKEN，勿发到对话中。</span>
+      <button class="secondary" @click="copyToken(agent)"><component :is="copiedTarget === `token-${agent.agent_id}` ? Check : Copy" :size="15" />复制密钥</button>
+    </div>
+    <div class="setup-actions">
+      <button v-if="connection && agents.length" class="primary" @click="copyAgent">
+        <component :is="copiedTarget === 'setup' ? Check : Copy" :size="15" />{{ copiedTarget === 'setup' ? '指令已复制' : '复制给 Agent' }}
+      </button>
+      <button class="secondary" @click="downloadSkills"><Download :size="15" />下载秘书 Skill 包</button>
+    </div>
+    <p class="security-note">{{ agents.length ? '把指令发给助手，让它安装两份 Skill、配置 MCP 并验证连接。指令不含密钥。' : '安装包已附带两份 Skill。授权后，可复制指令让助手帮你安装并连接。' }}</p>
 
     <template v-if="connection">
       <div class="account-row"><ShieldCheck :size="20" /><strong>{{ connection.account }}</strong><span>账号已登录</span></div>
@@ -263,10 +251,14 @@ onBeforeUnmount(() => { version++; unsubscribe?.() })
           <label for="agent-name">Agent 名称</label>
           <div class="create-row">
             <input id="agent-name" v-model="newName" maxlength="100" placeholder="例如：Codex、豆包秘书" :disabled="saving" />
-            <button class="primary" :disabled="saving || !newName.trim()"><Plus :size="16" />创建连接</button>
+            <button class="primary" :disabled="busy || saving || !newName.trim() || !scopes.length"><Plus :size="16" />创建连接</button>
           </div>
+          <details class="permissions">
+            <summary>允许访问 · 已选 {{ scopes.length }} / {{ Object.keys(scopeLabels).length }} 项</summary>
+            <div><label v-for="(label, scope) in scopeLabels" :key="scope"><input v-model="scopes" type="checkbox" :value="scope" :disabled="saving" />{{ label }}</label></div>
+          </details>
+          <p class="security-note">{{ !scopes.length ? '请至少选择一项权限。' : '默认可读写事项、联系人、提醒和秘书记忆，并查看操作记录。可在授权前调整。' }}</p>
         </form>
-        <p class="security-note">默认授权任务、联系人、提醒和秘书记忆的完整业务权限。Agent 只拿 Key，不需要你的账号密码。“复制给 Agent”复制的是 MCP 接入配置，请粘贴到 Agent 的 MCP 设置入口；粘贴到普通聊天框不会自动挂载。</p>
       </section>
 
       <section class="keys-section" aria-label="已创建的 Agent Key">
@@ -279,27 +271,28 @@ onBeforeUnmount(() => { version++; unsubscribe?.() })
               <button class="secondary" :disabled="saving" @click="saveRename(agent)">保存</button>
               <button class="icon-button" title="取消改名" :disabled="saving" @click="cancelRename">×</button>
             </div>
-            <div v-else class="key-title"><strong>{{ agent.display_name || '未命名连接' }}</strong><span class="status active">使用中</span></div>
+            <div v-else class="key-title"><strong>{{ agent.display_name || '未命名连接' }}</strong><span class="status active">已授权</span></div>
             <small v-if="agent.created_at">创建于 {{ new Date(agent.created_at).toLocaleString('zh-CN', { hour12: false }) }}</small>
           </div>
-          <div v-if="agent.token" class="token-box">
-            <span>新 Key 只显示这一次，请立即复制</span>
-            <input :value="agent.token" readonly spellcheck="false" aria-label="新生成的 Agent Key" />
-            <div class="key-actions"><button class="secondary" @click="copyToken(agent)"><component :is="copiedTarget === `token-${agent.agent_id}` ? Check : Copy" :size="15" />{{ copiedTarget === `token-${agent.agent_id}` ? '已复制' : '复制 Key' }}</button><button class="primary" :title="'复制后粘贴到 Agent 的 MCP 设置，不要粘贴到普通聊天框'" @click="copyAgent(agent)"><component :is="copiedTarget === `agent-${agent.agent_id}` ? Check : Copy" :size="15" />{{ copiedTarget === `agent-${agent.agent_id}` ? '已复制' : '复制给 Agent' }}</button></div>
-          </div>
-          <div class="key-actions" v-else>
+          <div class="key-actions">
             <button class="secondary" :disabled="saving || editingId === agent.agent_id" @click="beginRename(agent)">命名</button>
             <button class="danger-button" :disabled="saving || editingId === agent.agent_id" @click="deleteAgent(agent)"><Trash2 :size="15" />删除</button>
           </div>
         </article>
       </section>
     </template>
-    <button v-else-if="!busy" class="account-button" @click="api.windows.showSettings({ tab: 'account', section: 'sync' })">先登录账号与同步</button>
+    <button v-else-if="!busy" class="account-button" @click="$emit('sign-in')">先登录账号与同步</button>
   </section>
 </template>
 
 <style scoped>
 .agent-settings { color: #303640; font-size: 14px; letter-spacing: 0; }
+.setup-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.permissions { color: #536075; font-size: 12px; }
+.permissions summary { cursor: pointer; padding-top: 6px; }
+.permissions div { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 8px; margin-top: 10px; }
+.permissions label { display: flex; align-items: center; gap: 5px; }
+.permissions input { accent-color: #376fe8; }
 .agent-heading, .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .agent-heading h2 { margin: 0; font-size: 16px; font-weight: 650; }
 .agent-heading p, .section-heading p { margin: 5px 0 0; color: #788395; font-size: 12px; line-height: 1.5; }
@@ -329,9 +322,9 @@ onBeforeUnmount(() => { version++; unsubscribe?.() })
 .status { padding: 2px 6px; border-radius: 4px; font-size: 11px; white-space: nowrap; }
 .status.active { color: #27755b; background: #edf7f2; }
 .status.revoked { color: #a7473f; background: #fff0ed; }
-.token-box { display: grid; gap: 7px; padding: 11px; border: 1px solid #b9dcca; border-radius: 5px; background: #f3fbf6; }
+.token-box { display: grid; gap: 7px; padding: 11px; margin-top: 12px; overflow-wrap: anywhere; border: 1px solid #b9dcca; border-radius: 5px; background: #f3fbf6; }
 .token-box > span { color: #27755b; font-size: 12px; }
-.token-box input { min-width: 0; height: 34px; padding: 0 8px; border: 1px solid #cae2d3; border-radius: 4px; background: #fff; color: #536075; font: 11px Consolas, monospace; }
+.token-box button { justify-self: start; }
 .key-actions { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
 .primary, .secondary, .danger-button, .account-button { min-height: 33px; padding: 7px 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 5px; font: inherit; cursor: pointer; white-space: nowrap; }
 .primary { border: 1px solid #376fe8; background: #376fe8; color: #fff; }

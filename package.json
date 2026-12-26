@@ -1,6 +1,6 @@
 {
   "name": "boss-todo",
-  "version": "3.0.0-rc.1",
+  "version": "3.0.0-rc.2",
   "description": "面向老板的主事项、子任务、提醒与进展管理桌面应用",
   "main": "src/main/main.js",
   "scripts": {

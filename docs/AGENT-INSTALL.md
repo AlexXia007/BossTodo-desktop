@@ -1,6 +1,23 @@
 # 安装秘书 Skill 与连接 MCP
 
+**简体中文** · [English](AGENT-INSTALL.en.md) · [返回首页](../README.md)
+
+[Windows x64 安装包](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-rc.1/BossTodo.Setup.3.0.0-rc.1.exe) · [两份 Skill 压缩包](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-rc.1/BossTodo-Skills-3.0.0-rc.1.zip) · [网页授权中心](https://ai.zhongcaowa.cn/bosstodo/account/agents)
+
 完整体验需要三部分：BossTodo 桌面客户端、两份秘书 Skill、已授权的 MCP 服务。Skill 告诉 Agent 怎样理解和跟进；MCP 让它在你的账号内办理事项。安装 Skill 不会自动注册 MCP 或授予账号权限。
+
+## 让 Agent 帮忙接入
+
+在桌面端登录你的账号，创建专属连接，将 Token 放入助手的安全设置。使用 Codex、Claude Code、WorkBuddy 等支持远程 MCP 和 Bearer 授权的客户端时，可复制以下指令到对话。助手能执行本机安装时会继续办理，否则应指出缺少哪一步。
+
+```text
+请帮我接入 BossTodo。先检查本机已有的 ai-secretary-codex-core 和 bosstodo-mcp，优先使用 BossTodo 自带的两份完整 Skill，保留已有的自定义文件。
+如果缺少安装包，从 https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-rc.1/BossTodo-Skills-3.0.0-rc.1.zip 下载，核对 SHA-256：6bd5591ca21abc85187e9b0a1ac337e0983348ec6f9238cd3fb6048d18b9a24c，匹配后解压并按当前客户端要求安装。
+配置远程 MCP：名称 bosstodo，Streamable HTTP，https://ai.zhongcaowa.cn/bosstodo/mcp，Bearer 从安全设置或 BOSSTODO_MCP_TOKEN 读取。缺密钥时引导我在安全设置填写，别在聊天里索取或显示它。
+重新加载，确认两份 Skill 已发现，调用 tools/list 和只读 get_context 核对账号、空间和权限。分别报告安装和连接结果，不创建测试事项。
+```
+
+使用自建服务时请替换上面的 MCP 地址。桌面端和网页端应登录同一个账号；单独登录授权网页不会让桌面端登录。
 
 ## 1. 安装客户端
 
@@ -51,7 +68,7 @@ macOS/Linux 或其他 Agent 可将两个完整目录放到该 Agent 文档要求
 
 ## 3. 创建自己账号的 MCP 连接
 
-在连接了兼容服务的 BossTodo 中打开「更多设置 → 账号中心 → Agent 连接」，创建一个可撤销的专属连接，使用「复制给 Agent」提供的真实 MCP URL。每个 Agent 建议使用独立连接。
+打开「更多设置 → 账号中心 → Agent 连接」或[网页授权中心](https://ai.zhongcaowa.cn/bosstodo/account/agents)，为每个助手创建一个可撤销的专属连接。核对读写权限后再授权。使用 `3.0.0-rc.1` 时，桌面端的「复制给 Agent」包含真实密钥，只可粘贴到安全的 MCP 配置入口；发给聊天的指令请用本页上方的无密钥版本。
 
 Token 只应交给你信任的 Agent 的密钥设置或受保护环境。不要把真实 Token 写到仓库、Skill、README、任务详情或普通聊天。撤销该连接后，旧 Token 不再拥有授权。
 
@@ -83,8 +100,6 @@ bearer_token_env_var = "BOSSTODO_MCP_TOKEN"
 
 预发布版 `3.0.0-rc.1` 及当前开发源码使用同步协议 **3**；历史安装包 `3.0.0-dev.2` 使用协议 **2**。线上登录默认地址已核对为 `https://ai.zhongcaowa.cn/bosstodo`。
 
-最近访问公网发现接口仍返回同步协议 **1**，因此登录会被协议校验阻止。这个版本的安装页默认地址已验证；但公网服务注册、登录和同步尚未通过。每次连线上之前都要按实时发现接口判断，不能把地址可访问当作同步可用。
-
-保留协议校验，不退回旧协议或绕过校验。部署当前源码需要匹配协议 3 的服务，并完成账号登录、同步与 MCP 业务回读。Skill 安装检查通过不代表公网 MCP 业务工具验证已通过。秘书称呼与每次工具结果携带最新偏好也需要相应的服务端实现。
+2026 年 12 月 26 日，公网服务已从同步协议 **1** 升至协议 **3**。实际版本以[云端发现信息](https://ai.zhongcaowa.cn/bosstodo/.well-known/bosstodo)为准。请分别核对桌面端同步状态和 Agent 的 `get_context` 结果。
 
 具体 MCP 业务合同见 [工具说明](../skills/bosstodo-mcp/references/api.md)。

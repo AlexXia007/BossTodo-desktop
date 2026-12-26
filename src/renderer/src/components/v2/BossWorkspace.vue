@@ -82,6 +82,7 @@
             <button class="header-icon" type="button" :class="{ syncing: refreshing }" :title="refreshing ? '正在同步' : '同步任务'" :aria-label="refreshing ? '正在同步' : '同步任务'" :aria-busy="refreshing" @click="refreshTasks"><RefreshCw :size="16" /></button>
           </div>
         </header>
+        <SecretaryStart v-if="viewMode === 'tasks'" />
         <div v-if="filtersOpen" class="task-filters" @mousedown.stop>
           <label>
             <span>时间</span>
@@ -368,6 +369,7 @@ import { ArrowDownUp, Check, ChevronDown, ChevronLeft, ChevronRight, GitBranch, 
 import { useBossStore } from '@/store/bossStore'
 import { customTimeFilterLabel, isDateGroupedFilter } from '@/utils/time-filter'
 import AppRail from './AppRail.vue'
+import SecretaryStart from './SecretaryStart.vue'
 import CalendarView from './CalendarView.vue'
 import ContactsPanel from './ContactsPanel.vue'
 import TaskDetailPanel from './TaskDetailPanel.vue'
