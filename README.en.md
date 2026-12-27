@@ -8,7 +8,7 @@
 
 Tell **Codex, Claude Code, WorkBuddy** or another compatible AI assistant. Through MCP, your assistant records the owner, deadline and reminder in BossTodo. At 4, a desktop alert prompts you to check in. If Wang needs another half hour, choose **Contacted, waiting for reply** and set a reminder for 4:30. The conversation notes and the next reminder stay on the same task.
 
-[Download Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo%20Setup%203.0.0.exe) · [Download the AI Secretary Skill](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo-Skills-3.0.0.zip) · [Setup guide](docs/AGENT-INSTALL.en.md) · [Changelog](CHANGELOG.en.md)
+[Download Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo.Setup.3.0.0.exe) · [Download the AI Secretary Skill](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo-Skills-3.0.0.zip) · [Setup guide](docs/AGENT-INSTALL.en.md) · [Changelog](CHANGELOG.en.md)
 
 ![The BossTodo workspace with meetings, delegated work and a proposal](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/01-workspace-meeting.png)
 

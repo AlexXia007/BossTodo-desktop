@@ -4,7 +4,7 @@
 
 ## Start here
 
-1. Install [BossTodo 3.0.0 for Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo%20Setup%203.0.0.exe) and sign in or register. You can also start with a local list.
+1. Install [BossTodo 3.0.0 for Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo.Setup.3.0.0.exe) and sign in or register. You can also start with a local list.
 2. Open **Account Center → AI Secretary** and choose **Connect a new AI assistant**. A new installation opens this flow in the workspace.
 3. Select **Copy for AI**. Use **Custom permissions** first if you want to limit access.
 4. Paste the instructions into Codex, Claude Code, WorkBuddy or another compatible assistant. Wait for its connection report.

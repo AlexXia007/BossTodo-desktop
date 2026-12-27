@@ -4,7 +4,7 @@
 
 ## 开始使用
 
-1. 安装 [BossTodo 3.0.0 for Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo%20Setup%203.0.0.exe)，登录或注册账号。也可以先使用本地清单。
+1. 安装 [BossTodo 3.0.0 for Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo.Setup.3.0.0.exe)，登录或注册账号。也可以先使用本地清单。
 2. 打开「账号中心 → AI 秘书」，选择「连接新的 AI 助手」。首次安装时，工作区会直接显示这个入口。
 3. 点击「一键复制给 AI」。需要限制权限时，先在「自定义权限」中取消不需要的项目。
 4. 把复制的内容粘贴给 Codex、Claude Code、WorkBuddy 或其他兼容助手，等待它报告连接结果。
