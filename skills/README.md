@@ -1,14 +1,19 @@
-# BossTodo Agent Skills
+# BossTodo AI Secretary Skill
 
-This directory contains the two project Skills required for the Agent secretary workflow:
+[简体中文](README.md) · [English](#english)
 
-- ai-secretary-codex-core: understand a natural-language instruction, model people and timing, prepare a task plan, and follow up only within the user's authorization.
-- bosstodo-mcp: connect to BossTodo using authenticated remote MCP, follow the actual tool contract, and verify reads and writes.
+`bosstodo` 是唯一的 BossTodo Skill 入口，包含秘书判断、一次性配对、远程 MCP 操作和写后回读规则。安装完整目录，不要与旧版 Skill 同时分发。
 
-The desktop application does not run these Skills or contain an AI model. Install the Skills into the Agent runtime, then configure MCP as a separate step. Copied configuration text alone does not register MCP tools. From the repository root, install into the current user's Skill folder with the script installer; the Windows app also bundles it under resources/scripts.
+在仓库或解压目录执行：
 
-The root MIT license applies to the published project files. Retain the original MoliTodo attribution when redistributing the derivative source.
+```powershell
+pwsh -NoProfile -File scripts/install-skills.ps1
+```
 
-Run: pwsh -NoProfile -File scripts/install-skills.ps1 from the repository root.
+详细流程见[接入指南](../docs/AGENT-INSTALL.md)。
 
-See [安装指南](../docs/AGENT-INSTALL.md) for Codex setup, MCP configuration, and the current cloud compatibility status.
+## English
+
+`bosstodo` is the single BossTodo Skill entry point. It covers secretary judgment, one-time pairing, remote MCP operations and verified writes. Install the complete folder and do not distribute it alongside retired Skills.
+
+See the [setup guide](../docs/AGENT-INSTALL.en.md) for details. BossTodo does not run a language model itself; your authorized assistant does. The root MIT license and original MoliTodo attribution apply.

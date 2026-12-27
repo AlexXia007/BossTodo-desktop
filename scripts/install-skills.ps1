@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $packageRoot = Split-Path -Parent $PSScriptRoot
-$skillNames = @('ai-secretary-codex-core', 'bosstodo-mcp')
+$skillNames = @('bosstodo')
 
 if ($Scope -eq 'User') {
     $installRoot = Join-Path $env:USERPROFILE '.agents/skills'
@@ -53,4 +53,4 @@ foreach ($skillName in $skillNames) {
     $entry = Join-Path $installRoot "$skillName/SKILL.md"
     if (!(Test-Path -LiteralPath $entry -PathType Leaf)) { throw "Skill entry missing after install: $entry" }
 }
-Write-Output "Installed $($skillNames.Count) BossTodo Skills under $installRoot. Start a new Agent session to load them."
+Write-Output "Installed the BossTodo AI secretary Skill under $installRoot. Start a new Agent session to load it."

@@ -8,17 +8,17 @@
 
 Tell **Codex, Claude Code, WorkBuddy** or another compatible AI assistant. Through MCP, your assistant records the owner, deadline and reminder in BossTodo. At 4, a desktop alert prompts you to check in. If Wang needs another half hour, choose **Contacted, waiting for reply** and set a reminder for 4:30. The conversation notes and the next reminder stay on the same task.
 
-[Download for Windows x64 (RC)](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-rc.1/BossTodo.Setup.3.0.0-rc.1.exe) · [Download both Skills](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-rc.1/BossTodo-Skills-3.0.0-rc.1.zip) · [Setup guide](docs/AGENT-INSTALL.en.md) · [Changelog](CHANGELOG.en.md)
+[Download Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo%20Setup%203.0.0.exe) · [Download the AI Secretary Skill](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo-Skills-3.0.0.zip) · [Setup guide](docs/AGENT-INSTALL.en.md) · [Changelog](CHANGELOG.en.md)
 
 ![The BossTodo workspace with meetings, delegated work and a proposal](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/01-workspace-meeting.png)
 
 ## Start with the assistant you already use
 
 1. **Sign in to BossTodo.** Local lists work without an account. For AI access, sign in or register under Settings → Account Center → Cloud Sync.
-2. **Authorize your assistant.** Create a connection under Agent Connections or in the [web portal](https://ai.zhongcaowa.cn/bosstodo/account/agents). Each connection can be revoked separately. Store the key in your client's secure settings.
-3. **Install both Skills and try a request.** The [secretary Skill](skills/ai-secretary-codex-core/SKILL.md) plans the work. The [MCP Skill](skills/bosstodo-mcp/SKILL.md) applies and checks it. Both ship with the Windows installer. [Ask your agent to help with setup](docs/AGENT-INSTALL.en.md), then try: “I have a meeting in an hour. Remind me ten minutes before to get ready.”
+2. **Copy for your usual AI.** Open **Account Center → AI Secretary** or the [web center](https://ai.zhongcaowa.cn/bosstodo/account/agents), choose **Copy for AI**, and paste the instructions into your assistant. A new installation guides you through this step.
+3. **Wait for the connection, then try a request.** Your assistant installs the single [BossTodo AI Secretary Skill](skills/bosstodo/SKILL.md), completes one-time pairing, and handles and verifies items through MCP. Rename assistants, adjust permissions, re-pair or disconnect them independently without managing credentials yourself. Try: “I have a meeting in an hour. Remind me ten minutes before to get ready.”
 
-Your client must support remote MCP over Streamable HTTP with Bearer authentication. Automatic Skill installation depends on your client version and local permissions. **You can switch assistants and keep your task history in the same BossTodo account.**
+Your client must support remote MCP over Streamable HTTP with Bearer authentication. Pairing credentials are single-use and expire after ten minutes. Each assistant stores its persistent authorization in protected configuration. Automatic installation depends on client version and local permissions; use the [manual guide](docs/AGENT-INSTALL.en.md) when needed. **You can switch assistants and keep your task history in the same BossTodo account.**
 
 ## See today's work at a glance
 
@@ -106,7 +106,7 @@ The current source passes preferences through BossTodo MCP results. Using them r
 
 ## What's included
 
-This repository contains the desktop client, two Skills and the public sync contract. Your authorized assistant supplies the AI. BossTodo doesn't read your chats or email automatically or contact colleagues on your behalf. Shared team lists and a full screenshot-to-task workflow are still in development.
+This repository contains the desktop client, one unified AI Secretary Skill and the public sync contract. Your authorized assistant supplies the AI. BossTodo doesn't read your chats or email automatically or contact colleagues on your behalf. Shared team lists and a full screenshot-to-task workflow are still in development.
 
 The desktop screenshots show the Chinese interface with fictional data and a simulated clock, captured on December 25, 2026. The dialogue image illustrates a recorded model response. See the [full gallery (Chinese)](docs/PRODUCT-STORY.md) and [Skill inventory (Chinese)](docs/SKILL-INVENTORY.md).
 

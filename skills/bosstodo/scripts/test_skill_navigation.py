@@ -23,7 +23,8 @@ class NavigationTests(unittest.TestCase):
             root = Path(directory)
             (root / "references").mkdir()
             (root / "references" / "workflow.md").write_text("MCP", encoding="utf-8")
-            (root / "SKILL.md").write_text("`references/workflow.md`\n依赖 `bosstodo-mcp/references/api.md`", encoding="utf-8")
+            (root / "references" / "api.md").write_text("API", encoding="utf-8")
+            (root / "SKILL.md").write_text("`references/workflow.md`\n依赖 `references/api.md`", encoding="utf-8")
             issues = []
             checker.check_mcp_navigation(root, issues)
             self.assertEqual(issues, [])

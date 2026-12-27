@@ -1,6 +1,6 @@
 # BossTodo 任务与变更契约
 
-实际请求合同见依赖 `bosstodo-mcp/references/api.md`；本文件保留业务建模约束，不重复维护 HTTP 示例。
+实际请求合同见依赖 `references/api.md`；本文件保留业务建模约束，不重复维护 HTTP 示例。
 
 ## 读取与授权
 

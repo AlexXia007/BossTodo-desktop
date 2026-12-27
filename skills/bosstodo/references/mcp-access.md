@@ -4,7 +4,7 @@ Agent 统一使用远程 MCP。秘书判断在 Codex 中完成；BossTodo 负责
 
 ## 连接与合同
 
-先读依赖 `bosstodo-mcp` 及其 `bosstodo-mcp/references/agent-access.md`、`bosstodo-mcp/references/api.md`。读取环境中的 MCP 地址和 Token，检查工具挂载，再只读 `get_context`。缺失时只报告具体缺口，不降级到本机 HTTP、CLI 或数据库。
+先读使用当前 `bosstodo` Skill 及其 `references/agent-access.md`、`references/api.md`。读取环境中的 MCP 地址和 Token，检查工具挂载，再只读 `get_context`。缺失时只报告具体缺口，不降级到本机 HTTP、CLI 或数据库。
 
 ## 办理顺序
 

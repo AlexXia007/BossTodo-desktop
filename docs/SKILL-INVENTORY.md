@@ -1,16 +1,18 @@
-# 两份项目 Skill
+# BossTodo AI 秘书 Skill
 
-本版本完整附带两份项目 Skill，共 28 个原有文件。它们来自本项目维护的秘书与 MCP 能力，不是重新编写的简略提示词。
+[简体中文](SKILL-INVENTORY.md) · [English](#english)
 
-部分来源记录保留早期设计文档名称和日期；这些属于历史说明。执行时以当前 Skill 入口、随包 references 和实际 MCP tools/list 返回的合同为准。
+本版本只提供一个 `bosstodo` Skill，共 27 个文件。它合并了原先分开维护的秘书判断与 MCP 操作规则，用户只需安装一次。
 
-| 目录 | 包含内容 |
+| 目录 | 职责 |
 | --- | --- |
-| [ai-secretary-codex-core](../skills/ai-secretary-codex-core/SKILL.md) | SKILL.md、21 份参考资料、38 条评测场景、2 个校验/测试脚本，共 25 个文件 |
-| [bosstodo-mcp](../skills/bosstodo-mcp/SKILL.md) | SKILL.md、MCP 工具合同与授权说明，共 3 个文件 |
+| [SKILL.md](../skills/bosstodo/SKILL.md) | 秘书定位、一次性配对、授权、会议提醒、交办与跟进 |
+| [references/](../skills/bosstodo/references) | 场景、数据模型、MCP 工具合同、客户端操作与回复规范 |
+| [evals/](../skills/bosstodo/evals/evals.json) | 39 条秘书场景评测 |
+| [scripts/](../skills/bosstodo/scripts) | 文件完整性、导航和敏感信息检查 |
 
-两个目录需要一起安装。references/、evals/ 和 scripts/ 都应保留；Python 字节码和本机缓存不随包发布。文件夹名称是 Agent 识别名称，不要随意改名。
+Windows 安装包附带完整目录和安装脚本。独立压缩包使用相同布局，不包含 Python 字节码或本机缓存。不要只分发入口文件。
 
-Windows 安装包将两个目录放在 resources/skills/，安装脚本位于 resources/scripts/install-skills.ps1。独立 Skills ZIP 使用相同布局，并附 MIT 许可及安装文档。
+## English
 
-具体方法见 [安装 Skill 与 MCP](AGENT-INSTALL.md)。Skill 不包含账号密码或 Token，也不会代替用户授权 MCP。
+This release contains one unified `bosstodo` Skill with 27 files. It combines the former secretary and MCP instructions behind one installation entry point. References cover scenarios, data contracts, client setup and response guidance; the package also includes 39 scenario evaluations and validation scripts. Keep the complete folder when redistributing it.

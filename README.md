@@ -8,17 +8,17 @@
 
 把这句话交给 **Codex、Claude Code、WorkBuddy** 等兼容的 AI 助手。助手通过 MCP 把负责人、交付时间和提醒记进 BossTodo。明天四点，桌面提醒你找小王。要是他说“再等半小时”，点一下「已联系，等回复」，四点半再提醒，前面的进展都留在同一件事里。
 
-[下载 Windows x64 候选版](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-rc.1/BossTodo.Setup.3.0.0-rc.1.exe) · [下载秘书 Skill 包](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-rc.1/BossTodo-Skills-3.0.0-rc.1.zip) · [接入指南](docs/AGENT-INSTALL.md) · [更新日志](CHANGELOG.md)
+[下载 Windows x64 正式版](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo%20Setup%203.0.0.exe) · [下载 AI 秘书 Skill](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo-Skills-3.0.0.zip) · [接入指南](docs/AGENT-INSTALL.md) · [更新日志](CHANGELOG.md)
 
 ![BossTodo 工作台：今天的会议、委派和客户提案](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/01-workspace-meeting.png)
 
 ## 用你习惯的 AI 交办第一件事
 
 1. **登录 BossTodo。** 只用本地清单可以跳过登录。要让 AI 读写你的事项，在「更多设置 → 账号中心 → 云端同步」登录或注册。
-2. **授权你的助手。** 在「Agent 连接」或[网页授权中心](https://ai.zhongcaowa.cn/bosstodo/account/agents)为它新建连接。每个助手可以单独撤销。密钥只填入客户端的安全设置。
-3. **装好两份 Skill，试一句话。** [私人秘书](skills/ai-secretary-codex-core/SKILL.md)负责理解和安排，[BossTodo MCP](skills/bosstodo-mcp/SKILL.md)负责办理和核对。Windows 安装包已附带两份文件。[让 Agent 帮你安装和验证](docs/AGENT-INSTALL.md)，再说：“一小时后开会，提前十分钟提醒我准备。”
+2. **复制给常用 AI。** 在「账号中心 → AI 秘书」或[网页中心](https://ai.zhongcaowa.cn/bosstodo/account/agents)点击「一键复制给 AI」，再把内容粘贴给助手。首次安装会直接引导你完成这一步。
+3. **等它连接，试一句话。** 助手会安装唯一的 [BossTodo AI 秘书 Skill](skills/bosstodo/SKILL.md)，用一次性配对完成接入，再通过 MCP 办理和回读事项。每个助手可以独立命名、调整权限、重新配对或断开，无需手动管理密钥。连接后说：“一小时后开会，提前十分钟提醒我准备。”
 
-接入条件是客户端支持远程 MCP（Streamable HTTP）和 Bearer 授权。能否自动安装 Skill 取决于客户端版本和本机权限。**你可以换助手，事项和跟进记录仍在同一个 BossTodo 账号里。**
+接入条件是客户端支持远程 MCP（Streamable HTTP）和 Bearer 授权。配对凭证只能使用一次，10 分钟内有效；持续授权由助手保存在受保护配置中。能否自动安装取决于客户端版本和本机权限，不支持时可使用[手动安装](docs/AGENT-INSTALL.md)。**你可以换助手，事项和跟进记录仍在同一个 BossTodo 账号里。**
 
 ## 打开以后，先看清今天的事
 
@@ -106,9 +106,9 @@
 
 ## 开源范围
 
-本仓库包含桌面端、两份 Skill 和公开的同步合同。AI 由你授权的助手提供。BossTodo 不会自动读取聊天、邮件或替你联系同事。团队共享清单和完整的截图交办流程仍在开发中。
+本仓库包含桌面端、唯一的 AI 秘书 Skill 和公开的同步合同。AI 由你授权的助手提供。BossTodo 不会自动读取聊天、邮件或替你联系同事。团队共享清单和完整的截图交办流程仍在开发中。
 
-界面图拍摄于 2026 年 12 月 25 日，使用虚构资料和模拟时间。对话图来自已记录的模型规划示例。参见[完整演示](docs/PRODUCT-STORY.md)和[两份 Skill 的文件清单](docs/SKILL-INVENTORY.md)。
+界面图拍摄于 2026 年 12 月 25 日，使用虚构资料和模拟时间。对话图来自已记录的模型规划示例。参见[完整演示](docs/PRODUCT-STORY.md)和 [Skill 文件清单](docs/SKILL-INVENTORY.md)。
 
 ## 本地开发
 

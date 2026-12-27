@@ -2,7 +2,16 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
-## Unreleased · 3.0.0-rc.3
+## [3.0.0] - 2026-12-27 · Stable
+
+- Redesign first-run setup around **Connect my AI secretary**: welcome, copy, wait for connection and start using.
+- Merge the secretary and MCP guidance into one `bosstodo` AI Secretary Skill while retaining meeting, delegation, reminder and verified-write behavior.
+- Add single-use pairing credentials that expire after ten minutes. Persistent credentials are returned only to the Agent during exchange.
+- Unify desktop and web connection management with automatic names, recent use, independent permissions, re-pairing and independent disconnection.
+- Detect connection status automatically and retry transient failures. Manual installation remains available for clients without automatic setup.
+- Update Chinese and English guides and align the application, installer, Skill archive and changelog on `3.0.0`.
+
+### Update experience
 
 - Automatic and manual checks now show the installed version and “No updates available” when the update channel is empty. Previously this triggered an incomplete response error. Withdrawn downloads still cannot be installed.
 

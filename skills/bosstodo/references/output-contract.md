@@ -11,7 +11,7 @@
 
 ## 业务合同
 
-读取依赖 `bosstodo-mcp/references/api.md`，使用 `plan.contacts/tasks/actions`。新建先查询、内部 `preview_task_plan` 再 `commit_task_plan`；输入以实际 tools/list 为准。
+读取依赖 `references/api.md`，使用 `plan.contacts/tasks/actions`。新建先查询、内部 `preview_task_plan` 再 `commit_task_plan`；输入以实际 tools/list 为准。
 
 - 简单事项：`confirmationMode: "direct_instruction"`，加完整真实 `userInstruction`。
 - 复杂预览确认或明确执行选项“1”：`confirmationMode: "conversation"`。局部身份选择不授权整份计划。

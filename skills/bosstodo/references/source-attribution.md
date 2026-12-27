@@ -14,9 +14,9 @@
 - 借鉴范围：Codex Skill 与桌面端分工、等我安排流程、追问策略、本地 API 调用边界。
 - 日期：2026-06-30
 
-## bosstodo-mcp
+## bosstodo
 
-- 地址：`skills/bosstodo-mcp`
+- 地址：`skills/bosstodo`
 - 类型：本地 Skill
 - 借鉴范围：本地 API 发现、健康检查、任务和清单接口调用顺序。
 - 日期：2026-06-30

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Domain health check for ai-secretary-codex-core."""
+"""Domain health check for the unified BossTodo secretary Skill."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 
 REQUIRED_FILES = [
     "SKILL.md",
+    "references/api.md",
+    "references/agent-access.md",
     "references/professional-secretary-research.md",
     "references/manager-secretary-principles.md",
     "references/workflow.md",
@@ -38,7 +40,7 @@ REQUIRED_FILES = [
 
 REQUIRED_TERMS = {
     "SKILL.md": [
-        "董事长级私人秘书",
+        "BossTodo AI 秘书",
         "记录事情和时间",
         "主动跟踪",
         "不自动派活",
@@ -49,7 +51,7 @@ REQUIRED_TERMS = {
         "执行人不明确",
         "professional-secretary-research.md",
         "BossTodo",
-        "飞书表格",
+        "外部系统",
         "悬浮窗",
         "check_secretary_skill.py",
         "direct_instruction",
@@ -316,7 +318,7 @@ def run(root: Path) -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查 ai-secretary-codex-core 的秘书能力覆盖度")
+    parser = argparse.ArgumentParser(description="检查 bosstodo 的秘书能力覆盖度")
     parser.add_argument("root", nargs="?", default=str(DEFAULT_ROOT), help="Skill 根目录")
     parser.add_argument("--check", action="store_true", help="执行检查。保留该参数用于统一入口")
     parser.add_argument("--json", action="store_true", help="输出 JSON")

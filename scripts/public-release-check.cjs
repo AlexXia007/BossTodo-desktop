@@ -32,14 +32,13 @@ assert.equal(manifest.build.publish, undefined);
 
 const extras = manifest.build.extraResources || [];
 for (const expected of [
-  ['skills/ai-secretary-codex-core', 'skills/ai-secretary-codex-core'],
-  ['skills/bosstodo-mcp', 'skills/bosstodo-mcp'],
+  ['skills/bosstodo', 'skills/bosstodo'],
   ['scripts/install-skills.ps1', 'scripts/install-skills.ps1']
 ]) {
   assert(extras.some(item => item.from === expected[0] && item.to === expected[1]), 'Missing installed resource: ' + expected[1]);
 }
 
-const skillRoots = ['skills/ai-secretary-codex-core', 'skills/bosstodo-mcp'];
+const skillRoots = ['skills/bosstodo'];
 let skillFiles = 0;
 for (const relativeRoot of skillRoots) {
   assert(fs.existsSync(path.join(relativeRoot, 'SKILL.md')), 'Missing Skill entry: ' + relativeRoot);
@@ -53,7 +52,7 @@ for (const relativeRoot of skillRoots) {
   };
   walk(relativeRoot);
 }
-assert.equal(skillFiles, 28);
+assert.equal(skillFiles, 27);
 const docs = fs.readFileSync('docs/AGENT-INSTALL.md', 'utf8');
 assert(docs.includes('BOSSTODO_MCP_TOKEN'));
 assert(docs.includes('[mcp_servers.bosstodo]'));

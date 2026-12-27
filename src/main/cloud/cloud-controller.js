@@ -93,7 +93,11 @@ class CloudController {
     requireSync(metadata.agentTransport === 'mcp' && typeof metadata.mcpUrl === 'string',
       'MCP_UNAVAILABLE', '当前云服务尚未提供 MCP 接口，请更新云端服务');
     const mcpUrl = trustedUrl(metadata.mcpUrl, { allowLoopback: this.login.allowLoopback });
-    return { mcpUrl: mcpUrl.href, account: profile.email || profile.displayName || profile.username };
+    return {
+      mcpUrl: mcpUrl.href,
+      account: profile.email || profile.displayName || profile.username,
+      skills: metadata.agentSkills || null
+    };
   }
 
   async agentList() {
@@ -104,20 +108,49 @@ class CloudController {
     return { agents: Array.isArray(result?.agents) ? result.agents : [] };
   }
 
-  async agentCreate(input = {}) {
+  async agentPairingCreate(input = {}) {
     return this.action(async () => {
       this.assertAccountAccess();
       const id = this.profiles.state.activeId;
       requireSync(id && id !== LOCAL_PROFILE_ID, 'LOGIN_REQUIRED', '请先登录当前账号');
-      const name = String(input.name || '').trim();
-      const clientId = String(input.clientId || '').trim();
       const scopes = Array.isArray(input.scopes) ? [...new Set(input.scopes.map(String))] : [];
-      requireSync(name && name.length <= 100, 'INVALID_GRANT', '请填写 Agent 名称（不超过 100 个字）');
-      requireSync(/^[a-zA-Z0-9_.-]{3,100}$/.test(clientId), 'INVALID_GRANT', '连接标识只能使用字母、数字、点、下划线或短横线');
       requireSync(scopes.length > 0 && scopes.length <= 20, 'INVALID_GRANT', '至少选择一项 Agent 权限');
-      return this.accountRequest(id, '/v1/agents', {
+      const agentId = input.agentId ? String(input.agentId) : undefined;
+      requireSync(!agentId || /^[a-f0-9-]{36}$/.test(agentId), 'AGENT_NOT_FOUND', '请选择要重新配对的助手');
+      return this.accountRequest(id, '/v1/agent-pairings', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, clientId, scopes })
+        body: JSON.stringify({ agentId, scopes })
+      });
+    });
+  }
+
+  async agentPairingStatus(pairingId) {
+    this.assertAccountAccess();
+    const id = this.profiles.state.activeId;
+    requireSync(id && id !== LOCAL_PROFILE_ID && /^[a-f0-9-]{36}$/.test(pairingId || ''),
+      'PAIRING_NOT_FOUND', '请重新发起配对');
+    return this.accountRequest(id, `/v1/agent-pairings/${encodeURIComponent(pairingId)}`);
+  }
+
+  async agentPairingCancel(pairingId) {
+    this.assertAccountAccess();
+    const id = this.profiles.state.activeId;
+    requireSync(id && id !== LOCAL_PROFILE_ID && /^[a-f0-9-]{36}$/.test(pairingId || ''),
+      'PAIRING_NOT_FOUND', '请重新发起配对');
+    return this.accountRequest(id, `/v1/agent-pairings/${encodeURIComponent(pairingId)}`, { method: 'DELETE' });
+  }
+
+  async agentUpdate(agentId, input = {}) {
+    return this.action(async () => {
+      this.assertAccountAccess();
+      const id = this.profiles.state.activeId;
+      requireSync(id && id !== LOCAL_PROFILE_ID && /^[a-f0-9-]{36}$/.test(agentId || ''),
+        'AGENT_NOT_FOUND', '请选择要管理的 AI 助手');
+      const scopes = Array.isArray(input.scopes) ? [...new Set(input.scopes.map(String))] : [];
+      requireSync(scopes.length > 0 && scopes.length <= 20, 'INVALID_GRANT', '至少选择一项访问权限');
+      return this.accountRequest(id, `/v1/agents/${encodeURIComponent(agentId)}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scopes })
       });
     });
   }

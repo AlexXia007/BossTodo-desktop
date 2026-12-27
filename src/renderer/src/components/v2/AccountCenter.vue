@@ -1,6 +1,6 @@
 <script setup>
 import { nextTick, ref, watch } from 'vue'
-import { Cloud, KeyRound, ShieldCheck, UserRound } from 'lucide-vue-next'
+import { Cloud, ShieldCheck, Sparkles, UserRound } from 'lucide-vue-next'
 import AccountSettings from './AccountSettings.vue'
 import AgentAccessSettings from './AgentAccessSettings.vue'
 import CloudSettings from './CloudSettings.vue'
@@ -13,7 +13,7 @@ const sections = [
   { id: 'profile', label: '个人资料', icon: UserRound },
   { id: 'security', label: '登录与安全', icon: ShieldCheck },
   { id: 'sync', label: '云端同步', icon: Cloud },
-  { id: 'agent', label: 'Agent 连接', icon: KeyRound }
+  { id: 'agent', label: 'AI 秘书', icon: Sparkles }
 ]
 
 function validSection(value) {

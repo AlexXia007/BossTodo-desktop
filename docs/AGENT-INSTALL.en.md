@@ -1,33 +1,44 @@
-# Give your AI assistant access to BossTodo
+# Connect the BossTodo AI Secretary
 
-[简体中文](AGENT-INSTALL.md) · **English** · [Back to the README](../README.en.md)
+[简体中文](AGENT-INSTALL.md) · **English** · [Back to README](../README.en.md)
 
-[Windows x64 installer](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-rc.1/BossTodo.Setup.3.0.0-rc.1.exe) · [Both Skills in one ZIP](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-rc.1/BossTodo-Skills-3.0.0-rc.1.zip) · [Authorization portal](https://ai.zhongcaowa.cn/bosstodo/account/agents)
+## Start here
 
-## 1. Sign in and authorize an assistant
+1. Install [BossTodo 3.0.0 for Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo%20Setup%203.0.0.exe) and sign in or register. You can also start with a local list.
+2. Open **Account Center → AI Secretary** and choose **Connect a new AI assistant**. A new installation opens this flow in the workspace.
+3. Select **Copy for AI**. Use **Custom permissions** first if you want to limit access.
+4. Paste the instructions into Codex, Claude Code, WorkBuddy or another compatible assistant. Wait for its connection report.
 
-In the Windows app, open Settings → Account Center → Cloud Sync. Sign in or register using `https://ai.zhongcaowa.cn/bosstodo`. Signing in to the web portal alone doesn't sign you in to the desktop client.
+The instructions include installation guidance, a Skill download, service addresses and a one-time pairing credential. The credential expires after ten minutes and can be exchanged once. The assistant receives its own persistent credential in the exchange response and stores it in protected configuration. Desktop and web interfaces do not display that persistent credential.
 
-Open Agent Connections or the [web portal](https://ai.zhongcaowa.cn/bosstodo/account/agents) with the same account. Name the assistant, review permissions and authorize it. Use a separate connection for each assistant so you can revoke one without affecting the others.
+Your assistant installs the complete `bosstodo` Skill, registers remote MCP, reloads and calls read-only `get_context`. BossTodo shows **Your AI secretary is ready** only after the actual tool read succeeds. Try:
 
-Save the token in the client's secure settings or supply it through a protected `BOSSTODO_MCP_TOKEN` environment variable. **In desktop version `3.0.0-rc.1`, “Copy for Agent” includes the token.** Paste that configuration only into a secure MCP settings field. For a chat, use the instructions below.
+> I have a meeting in an hour. Remind me to prepare beforehand.
 
-## 2. Ask your assistant to finish setup
+## Manage connections
 
-For Codex, Claude Code, WorkBuddy or another client that supports remote MCP and Bearer authentication, paste this into a new conversation. Replace the endpoint if you use a different service.
+The desktop **Account Center → AI Secretary** and the [web center](https://ai.zhongcaowa.cn/bosstodo/account/agents) provide the same controls:
 
-```text
-Please connect BossTodo. Check for ai-secretary-codex-core and bosstodo-mcp. Prefer the two complete Skills bundled with the desktop client. Preserve any local customizations.
-If needed, download https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0-rc.1/BossTodo-Skills-3.0.0-rc.1.zip and verify SHA-256 6bd5591ca21abc85187e9b0a1ac337e0983348ec6f9238cd3fb6048d18b9a24c before extracting and installing both Skills for this client.
-Register bosstodo using Streamable HTTP at https://ai.zhongcaowa.cn/bosstodo/mcp. Read the Bearer token from secure settings or BOSSTODO_MCP_TOKEN. If missing, direct me to secure settings. Never ask for or display the token in chat.
-Reload. Check that both Skills are available and verify the account, workspace and permissions with tools/list and read-only get_context. Report any unfinished steps. Do not create a test task.
+- Names are generated from the assistant and device, and can be changed later.
+- Each assistant has independent permissions that can be changed at any time.
+- Re-pairing rotates that assistant's previous credential when the new pairing completes.
+- Disconnecting one assistant leaves other assistants and all BossTodo items intact.
+
+## Manual installation
+
+If your client cannot configure itself, download [BossTodo-Skills-3.0.0.zip](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo-Skills-3.0.0.zip). Verify the SHA-256 supplied in your pairing instructions, then install the complete `skills/bosstodo` folder.
+
+Run this from the repository or extracted archive:
+
+```powershell
+pwsh -NoProfile -File scripts/install-skills.ps1
 ```
 
-## 3. Manual setup
+The script installs into the current user's `.agents/skills`. Use `-Scope Project -ProjectRoot <path>` for a project. A differing existing file stops installation without overwriting your changes. Keep the references and validation scripts as well as `SKILL.md`.
 
-The secretary Skill plans work and follows up. The MCP Skill reads and updates your tasks. On Windows, run `pwsh -NoProfile -File scripts/install-skills.ps1` in the extracted ZIP or the installed app's `resources` folder. This installs both into `~/.agents/skills`, skips identical files and stops on conflicts. It doesn't configure MCP.
+### Codex
 
-For [Codex](https://developers.openai.com/codex/mcp/), add this to `~/.codex/config.toml`:
+Add this to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.bosstodo]
@@ -35,10 +46,28 @@ url = "https://ai.zhongcaowa.cn/bosstodo/mcp"
 bearer_token_env_var = "BOSSTODO_MCP_TOKEN"
 ```
 
-For [Claude Code](https://code.claude.com/docs/en/mcp) and other clients, use the client's own remote HTTP server settings. Install both complete Skill directories in its supported location. The ability to install Skills and change MCP settings varies by client and version.
+Provide the persistent credential through a supported secret mechanism or protected environment. If only environment variables are supported, load `BOSSTODO_MCP_TOKEN` from a startup file readable only by the current user. After reloading, `codex mcp list` is a useful configuration check; actual `tools/list` and `get_context` results are required.
 
-## 4. Verify
+### Claude Code and WorkBuddy
 
-Reload the client or start a new session. Confirm both Skills are available, check `tools/list` and run `get_context` to verify the intended account and permissions. Check desktop sync separately. Then try: “I have a meeting in an hour. Remind me ten minutes before it starts.”
+Use the client's remote MCP configuration with Streamable HTTP, the address from the pairing instructions and the persistent credential returned by the exchange. Configuration files and secret references vary by client version. Follow the current client documentation instead of copying another client's syntax.
 
-The public service moved to sync protocol 3 on December 26, 2026. Check the [live discovery document](https://ai.zhongcaowa.cn/bosstodo/.well-known/bosstodo) for the current version. The `rc.1` desktop client requires protocol 3. For local development use `http://127.0.0.1:14318/bosstodo`; port 15432 belongs to PostgreSQL.
+## Troubleshooting
+
+- **Pairing expired or was used**: Start a new pairing and send the new instructions to your assistant.
+- **Skill is installed but tools are missing**: Check that remote MCP is enabled, reload the client and confirm BossTodo appears in `tools/list`.
+- **Connected but writes fail**: Open **Manage** and review the assistant's permissions. Keep read access for a read-only assistant and grant write access only as needed.
+- **Copy fails**: Use the manual copy area. The clipboard may still contain an older value; do not reuse an old pairing code.
+- **New computer or assistant**: Create a separate connection and disconnect the old one when appropriate.
+
+Connection checks do not create test items. Configuration text, HTTP 200 or a running service is not a substitute for a real business read.
+
+## Development
+
+Production builds default to `https://ai.zhongcaowa.cn/bosstodo`. Development builds use `http://127.0.0.1:14318/bosstodo`, with MCP at `/mcp`. Local PostgreSQL uses port `15432`, which is not a sign-in endpoint.
+
+The current desktop and cloud service use sync protocol **3**. Check the live [service discovery document](https://ai.zhongcaowa.cn/bosstodo/.well-known/bosstodo) for deployed capabilities.
+
+## Attribution
+
+BossTodo is an independent derivative of MoliTodo. Original MIT licensing and copyright are retained. Development is independent and does not track or merge later upstream releases. Skills contain no passwords or access credentials.

@@ -82,7 +82,10 @@ class IpcHandlers {
     });
     this.handle('bosstodo:cloud:agent-connection', () => this.cloud.agentConnection());
     this.handle('bosstodo:cloud:agent-list', () => this.cloud.agentList());
-    this.handle('bosstodo:cloud:agent-create', (_event, input) => this.cloud.agentCreate(input));
+    this.handle('bosstodo:cloud:agent-pairing-create', (_event, input) => this.cloud.agentPairingCreate(input));
+    this.handle('bosstodo:cloud:agent-pairing-status', (_event, pairingId) => this.cloud.agentPairingStatus(pairingId));
+    this.handle('bosstodo:cloud:agent-pairing-cancel', (_event, pairingId) => this.cloud.agentPairingCancel(pairingId));
+    this.handle('bosstodo:cloud:agent-update', (_event, agentId, input) => this.cloud.agentUpdate(agentId, input));
     this.handle('bosstodo:cloud:agent-rename', (_event, agentId, name) => this.cloud.agentRename(agentId, name));
     this.handle('bosstodo:cloud:agent-revoke', (_event, agentId) => this.cloud.agentRevoke(agentId));
     this.handle('bosstodo:cloud:account-profile', () => this.cloud.accountProfile());
