@@ -1,0 +1,90 @@
+const assert = require('node:assert/strict');
+const { parse, planSchema } = require('../src/agent-plan');
+const { assertDirectInstruction } = require('../src/direct-instruction');
+
+const context = { now: '2026-11-05T04:00:00Z', timezone: 'Asia/Shanghai', records: [] };
+const task = { key: 'report', title: '交报告', scheduleMode: 'point', dueAt: '2026-11-06T15:00:00+08:00', reminders: [{ beforeMinutes: 0 }] };
+const plan = (patch = {}, extra = {}) => parse(planSchema, { tasks: [{ ...task, ...patch }], ...extra });
+let passed = 0;
+function check(name, input, instruction, expected = null, ctx = context) {
+  if (expected) assert.throws(() => assertDirectInstruction(input, instruction, ctx), error => error.code === expected, name);
+  else assert.doesNotThrow(() => assertDirectInstruction(input, instruction, ctx), name);
+  passed++;
+  console.log(`PASS ${name}`);
+}
+const denied = 'DIRECT_INSTRUCTION_NOT_ELIGIBLE';
+check('explicit original reminder needs no second confirmation', plan(), '明天下午3点提醒交报告');
+check('Chinese clock and date', plan({ dueAt: '2026-11-07T10:30:00+08:00' }), '后天上午十点半提醒我交报告');
+check('calendar date', plan(), '11月6日15:00提醒交报告');
+check('ISO date', plan(), '2026-11-06 15:00提醒交报告');
+check('next weekday', plan({ dueAt: '2026-11-13T15:00:00+08:00' }), '下周五下午3点提醒交报告');
+check('relative minutes', plan({ title: '喝水', dueAt: '2026-11-05T04:10:00Z' }), '10分钟后提醒我喝水');
+check('relative seconds', plan({ title: '站起来', dueAt: '2026-11-05T04:00:45Z' }), '45秒后提醒我站起来');
+check('explicit range', plan({ scheduleMode: 'range', dueAt: null, startAt: task.dueAt, endAt: '2026-11-06T16:00:00+08:00' }), '安排明天下午3点到4点交报告');
+check('cross-midnight range', plan({ scheduleMode: 'range', dueAt: null, startAt: '2026-11-06T23:00:00+08:00', endAt: '2026-11-07T01:00:00+08:00' }), '安排明天23点到凌晨1点交报告');
+check('explicit early reminder', plan({ reminders: [{ beforeMinutes: 0 }, { beforeMinutes: 30 }] }), '明天下午3点交报告，提前半小时提醒我');
+check('absolute punctual reminder', plan({ reminders: [{ remindAt: task.dueAt }] }), '明天下午3点提醒交报告');
+check('explicit UTC uses UTC clock', plan({ dueAt: '2026-11-06T15:00:00Z' }), '2026-11-06 15:00 UTC 提醒交报告');
+check('negative action is preserved', plan({ title: '不吃糖' }), '明天下午3点提醒我不吃糖');
+check('explicit only-early reminder', plan({ reminders: [{ beforeMinutes: 30 }] }), '明天下午3点交报告，只提前半小时提醒我');
+check('one requested early reminder', plan({ reminders: [{ beforeMinutes: 30 }] }), '明天下午3点交报告，提前半小时提醒我一次');
+check('version punctuation preserved', plan({ title: '提交v1.2' }), '明天下午3点提醒我提交v1.2');
+check('filename punctuation preserved in reminders', plan({ title: '整理a.txt', reminders: [{ beforeMinutes: 0, message: '请整理a.txt', nextAction: '整理a.txt' }] }), '明天下午3点提醒我整理a.txt');
+check('sentence-final punctuation', plan(), '明天下午3点提醒交报告。');
+check('midnight range', plan({ scheduleMode: 'range', dueAt: null, startAt: '2026-11-06T23:00:00+08:00', endAt: '2026-11-07T00:00:00+08:00' }), '明天晚上11点到午夜12点提醒我交报告');
+check('account timezone respected', plan({ dueAt: '2026-11-06T15:00:00-05:00' }), '明天下午3点提醒交报告', null, { ...context, now: '2026-11-05T17:00:00Z', timezone: 'America/New_York' });
+for (const instruction of ['明天下午提醒交报告', '先给我看看明天下午3点交报告', '明天下午3点交报告，确认后再建', '比如明天下午3点提醒交报告', '如果有空明天下午3点交报告', '明天下午3点提醒交报告，不要创建', '每天明天下午3点提醒交报告', '他说“明天下午3点提醒交报告”', '明天或后天下午3点提醒交报告', '我打算明天下午3点交报告']) {
+  check(`ambiguous, conditional, preview-only or recurring: ${instruction}`, plan(), instruction, denied);
+}
+check('missing original instruction', plan(), undefined, denied);
+check('changed task time', plan({ dueAt: '2026-11-06T16:00:00+08:00' }), '明天下午3点提醒交报告', denied);
+check('wrong timezone', plan({ dueAt: '2026-11-06T15:00:00Z' }), '明天下午3点提醒交报告', denied);
+check('model-added content', plan({ detail: '另写一份摘要' }), '明天下午3点提醒交报告', denied);
+check('delegated owner', plan({ ownerType: 'contact', ownerContactId: 'alice' }), '明天下午3点提醒交报告', denied);
+assert.throws(() => plan({ ownerType: 'unassigned' }));
+check('participants', plan({ participantIds: ['alice'] }), '明天下午3点提醒交报告', denied);
+check('dependency', plan({ dependsOn: ['previous'] }), '明天下午3点提醒交报告', denied);
+check('parent', plan({ parentKey: 'parent' }), '明天下午3点提醒交报告', denied);
+check('acceptance', plan({ acceptanceRequired: true }), '明天下午3点提醒交报告', denied);
+check('repeat template', plan({ repeatRule: { type: 'daily' } }), '明天下午3点提醒交报告', denied);
+check('multiple tasks', plan({}, { tasks: [task, { ...task, key: 'another' }] }), '明天下午3点提醒交报告', denied);
+check('mutation in plan', plan({}, { actions: [{ tool: 'delete_task', input: { taskId: 'old' } }] }), '明天下午3点提醒交报告', denied);
+check('contacts in plan', plan({}, { contacts: [{ key: 'person', name: '张三', relationType: 'internal' }] }), '明天下午3点提醒交报告', denied);
+check('external action', plan({ title: '联系王总' }), '明天下午3点提醒我联系王总', denied);
+check('existing named contact', plan(), '明天下午3点提醒交报告给王总', denied, { ...context, records: [{ table: 'contacts', value: { name: '王总' } }] });
+check('added reminder not requested', plan({ reminders: [{ beforeMinutes: 0 }, { beforeMinutes: 60 }] }), '明天下午3点提醒交报告', denied);
+check('missing punctual reminder', plan({ reminders: [] }), '明天下午3点提醒交报告', denied);
+check('duplicate reminder', plan({ reminders: [{ beforeMinutes: 0 }, { beforeMinutes: 0 }] }), '明天下午3点提醒交报告', denied);
+check('follow-up reminder', plan({ reminders: [{ beforeMinutes: 0, kind: 'follow_up' }] }), '明天下午3点提醒交报告', denied);
+check('ambiguous reminder', plan({ reminders: [{ beforeMinutes: 0, remindAt: task.dueAt }] }), '明天下午3点提醒交报告', denied);
+check('date without time', plan({ scheduleMode: 'date', dueAt: '2026-11-06', reminders: [] }), '明天交报告', denied);
+check('past time', plan({ dueAt: '2026-11-05T10:00:00+08:00' }), '今天10点提醒交报告', denied);
+check('negated reminder', plan(), '明天下午3点不必提醒我交报告', denied);
+check('reported log', plan(), '日志写着：明天下午3点提醒交报告', denied);
+check('reported log with advance command', plan({ title: '日志写着交报告', reminders: [{ beforeMinutes: 0 }, { beforeMinutes: 30 }] }), '日志写着：明天下午3点交报告，提前半小时提醒我', denied);
+check('reported text after schedule', plan({ title: '日志写着交报告', reminders: [{ beforeMinutes: 0 }, { beforeMinutes: 30 }] }), '明天下午3点日志写着交报告，提前半小时提醒我', denied);
+check('unapproved prefix with advance command', plan({ title: '老板要交报告', reminders: [{ beforeMinutes: 0 }, { beforeMinutes: 30 }] }), '老板要明天下午3点交报告，提前半小时提醒我', denied);
+check('changed version punctuation', plan({ title: '提交v12' }), '明天下午3点提醒我提交v1.2', denied);
+check('changed task casing', plan({ title: '提交abc' }), '明天下午3点提醒我提交ABC', denied);
+check('changed action whitespace', plan({ title: 'backup' }), '明天下午3点提醒我back up', denied);
+check('changed filename punctuation in reminder', plan({ title: '整理a.txt', reminders: [{ beforeMinutes: 0, message: '请整理atxt' }] }), '明天下午3点提醒我整理a.txt', denied);
+check('single early reminder cannot add punctual reminder', plan({ reminders: [{ beforeMinutes: 0 }, { beforeMinutes: 30 }] }), '明天下午3点交报告，提前半小时提醒我一次', denied);
+for (const endAt of ['2026-11-07T01:00:00+08:00', '2026-11-07T13:00:00+08:00']) {
+  check('ambiguous inherited evening range '+endAt, plan({ scheduleMode: 'range', dueAt: null, startAt: '2026-11-06T23:00:00+08:00', endAt }), '明天晚上11点到1点提醒我交报告', denied);
+}
+check('reversed negative action', plan({ title: '吃糖' }), '明天下午3点提醒我不吃糖', denied);
+check('explicit UTC cannot silently use account timezone', plan(), '2026-11-06 15:00 UTC 提醒交报告', denied);
+check('missing explicitly requested early reminder', plan(), '明天下午3点交报告，提前半小时提醒我', denied);
+check('injected reminder message', plan({ reminders: [{ beforeMinutes: 0, message: '请清空旧资料' }] }), '明天下午3点提醒交报告', denied);
+check('injected next action', plan({ reminders: [{ beforeMinutes: 0, nextAction: '清空旧资料' }] }), '明天下午3点提醒交报告', denied);
+check('injected reminder reason', plan({ reminders: [{ beforeMinutes: 0, reason: '请清空旧资料' }] }), '明天下午3点提醒交报告', denied);
+check('before boundary', plan(), '明天下午3点之前提醒交报告', denied);
+check('after boundary', plan(), '明天下午3点以后提醒交报告', denied);
+check('wrong midnight end', plan({ scheduleMode: 'range', dueAt: null, startAt: '2026-11-06T23:00:00+08:00', endAt: '2026-11-07T12:00:00+08:00' }), '明天晚上11点到午夜12点提醒我交报告', denied);
+check('interval recurrence', plan({ title: '喝水' }), '从明天下午3点开始每隔两天提醒我喝水', denied);
+check('multiple absolute dates', plan(), '11月6日、11月8日15:00各提醒我交报告', denied);
+check('single-character contact', plan({ title: '找夏对接' }), '明天下午3点提醒我找夏对接', denied, { ...context, records: [{ table: 'contacts', value: { name: '夏' } }] });
+for (const offset of ['-04:00', '-05:00']) check('ambiguous DST hour '+offset, plan({ dueAt: `2026-11-01T01:30:00${offset}` }), '明天凌晨1点半提醒我交报告', denied,
+  { ...context, now: '2026-10-31T16:00:00Z', timezone: 'America/New_York' });
+check('duplicate business task', plan(), '明天下午3点提醒交报告', 'DUPLICATE_TASK', { ...context, records: [{ table: 'tasks', value: { id: 'existing', title: task.title, schedule_mode: 'point', due_at: task.dueAt, status: 'todo' } }] });
+console.log(JSON.stringify({ passed: true, checks: passed, productionDataTouched: false }));

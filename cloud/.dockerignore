@@ -1,0 +1,16 @@
+node_modules
+npm-debug.log
+.runtime
+**/.runtime
+output
+.git
+.env
+.env.*
+initial-account.txt
+*.bossbak
+*.key
+*.pem
+*.jsonl
+admin-ui/node_modules
+admin-ui/dist
+admin-ui/output

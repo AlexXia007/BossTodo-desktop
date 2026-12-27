@@ -8,7 +8,7 @@
 
 把这句话交给 **Codex、Claude Code、WorkBuddy** 等兼容的 AI 助手。助手通过 MCP 把负责人、交付时间和提醒记进 BossTodo。明天四点，桌面提醒你找小王。要是他说“再等半小时”，点一下「已联系，等回复」，四点半再提醒，前面的进展都留在同一件事里。
 
-[下载 Windows x64 正式版](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo.Setup.3.0.0.exe) · [下载 AI 秘书 Skill](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo-Skills-3.0.0.zip) · [接入指南](docs/AGENT-INSTALL.md) · [更新日志](CHANGELOG.md)
+[下载 Windows x64 正式版](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.2/BossTodo.Setup.3.0.2.exe) · [下载 AI 秘书 Skill](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.2/BossTodo-Skills-3.0.2.zip) · [接入指南](docs/AGENT-INSTALL.md) · [更新日志](CHANGELOG.md)
 
 ![BossTodo 工作台：今天的会议、委派和客户提案](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/01-workspace-meeting.png)
 
@@ -106,9 +106,23 @@
 
 ## 开源范围
 
-本仓库包含桌面端、唯一的 AI 秘书 Skill 和公开的同步合同。AI 由你授权的助手提供。BossTodo 不会自动读取聊天、邮件或替你联系同事。团队共享清单和完整的截图交办流程仍在开发中。
+本仓库包含桌面端、唯一的 AI 秘书 Skill、公开的同步合同，以及可自行部署的云服务（`cloud/`）。AI 由你授权的助手提供。BossTodo 不会自动读取聊天、邮件或替你联系同事。团队共享清单和完整的截图交办流程仍在开发中。
 
 界面图拍摄于 2026 年 12 月 25 日，使用虚构资料和模拟时间。对话图来自已记录的模型规划示例。参见[完整演示](docs/PRODUCT-STORY.md)和 [Skill 文件清单](docs/SKILL-INVENTORY.md)。
+
+## 云服务
+
+`cloud/` 是与桌面端配套的开源云服务，包含账号与登录、PostgreSQL 同步、Agent MCP、云端提醒和管理后台。它与 [ai.zhongcaowa.cn/bosstodo](https://ai.zhongcaowa.cn/bosstodo) 线上服务使用同一套代码，可以自行部署。
+
+```sh
+cd cloud
+npm ci
+npm --prefix admin-ui ci
+npm run build:admin
+docker compose -f docker-compose.local.yml up -d --build
+```
+
+本地入口、环境变量和部署说明见 [cloud/README.md](cloud/README.md)。仓库不包含任何生产凭据。
 
 ## 本地开发
 

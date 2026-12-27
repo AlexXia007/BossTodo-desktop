@@ -1,0 +1,169 @@
+name: bosstodo-server
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bosstodo
+      POSTGRES_USER: bosstodo_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?POSTGRES_ADMIN_PASSWORD is required}
+      BOSSTODO_APP_PASSWORD: ${BOSSTODO_APP_PASSWORD:?BOSSTODO_APP_PASSWORD is required}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is required}
+      REMINDER_WORKER_PASSWORD: ${REMINDER_WORKER_PASSWORD:?REMINDER_WORKER_PASSWORD is required}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?PLATFORM_ADMIN_PASSWORD is required}
+    volumes:
+      - server-postgres:/var/lib/postgresql/data
+      - ./docker/server-init/001-server-roles.sh:/docker-entrypoint-initdb.d/001-server-roles.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U bosstodo_admin -d bosstodo]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  keycloak:
+    build:
+      context: .
+      dockerfile: docker/keycloak/Dockerfile
+    restart: unless-stopped
+    command:
+      - start
+      - --http-enabled=true
+      - --proxy-headers=xforwarded
+      - "--hostname=${PUBLIC_ORIGIN}/identity"
+      - --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is required}
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-18081}:8080"
+    volumes:
+      - ./docker/server-keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  cloud:
+    build: .
+    restart: unless-stopped
+    environment: &cloud-env
+      HOST: 0.0.0.0
+      PORT: 4317
+      DATABASE_URL: postgresql://bosstodo_app:${BOSSTODO_APP_PASSWORD}@postgres:5432/bosstodo
+      DATABASE_ADMIN_URL: postgresql://bosstodo_admin:${POSTGRES_ADMIN_PASSWORD}@postgres:5432/bosstodo
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?PLATFORM_ADMIN_PASSWORD is required}
+      BACKUP_OPERATOR_PASSWORD: ${BACKUP_OPERATOR_PASSWORD:?BACKUP_OPERATOR_PASSWORD is required}
+      OIDC_ISSUER: ${PUBLIC_ORIGIN}/identity/realms/bosstodo
+      OIDC_AUDIENCE: bosstodo-cloud
+      OIDC_DESKTOP_CLIENT_ID: bosstodo-desktop
+      OIDC_OWNER_CLIENT_IDS: bosstodo-desktop,bosstodo-mobile
+      OIDC_JWKS_URL: http://keycloak:8080/realms/bosstodo/protocol/openid-connect/certs
+      OIDC_TOKEN_URL: http://keycloak:8080/realms/bosstodo/protocol/openid-connect/token
+      OIDC_ACCOUNT_URL: http://keycloak:8080/realms/bosstodo
+      OIDC_REQUIRE_EMAIL_VERIFIED: ${OIDC_REQUIRE_EMAIL_VERIFIED:-false}
+      ALLOW_INSECURE_LOOPBACK_OIDC: "true"
+      CLOUD_PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      MCP_PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      BOSSTODO_SKILLS_URL: ${BOSSTODO_SKILLS_URL:-https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.2/BossTodo-Skills-3.0.2.zip}
+      BOSSTODO_SKILLS_SHA256: ${BOSSTODO_SKILLS_SHA256:-6954981432ec0764dac5478eb99052309dc9b416340420a5b3be8b7053046193}
+      CLOUD_REGION: ${CLOUD_REGION:-aliyun-cn}
+      OBSERVABILITY_TOKEN: ${OBSERVABILITY_TOKEN:?OBSERVABILITY_TOKEN is required}
+      BOSSTODO_AGENT_TOKEN_SECRET: ${BOSSTODO_AGENT_TOKEN_SECRET:?BOSSTODO_AGENT_TOKEN_SECRET is required}
+      TRUST_PROXY_HOPS: '1'
+    ports:
+      - "127.0.0.1:${CLOUD_PORT:-14318}:4317"
+      - "127.0.0.1:${MCP_PORT:-14319}:4317"
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_started}
+    healthcheck:
+      test: [CMD, node, scripts/check-ready.js]
+      interval: 5s
+      timeout: 5s
+      retries: 50
+
+  reminder-worker:
+    build: .
+    restart: unless-stopped
+    command: [node, src/reminder-worker-main.js]
+    environment:
+      DATABASE_URL: postgresql://bosstodo_reminder_worker:${REMINDER_WORKER_PASSWORD}@postgres:5432/bosstodo
+      REMINDER_PUSH_PROVIDER: push-test
+      PUSH_SINK_URL: http://push-test-sink:4320/deliveries
+      PUSH_SINK_TOKEN: ${PUSH_SINK_TOKEN:?PUSH_SINK_TOKEN is required}
+    depends_on:
+      cloud: {condition: service_healthy}
+      push-test-sink: {condition: service_healthy}
+
+  admin:
+    build: .
+    restart: unless-stopped
+    command: [node, src/admin/start.js]
+    environment:
+      HOST: 0.0.0.0
+      ADMIN_PORT: 4321
+      ADMIN_DATABASE_URL: postgresql://bosstodo_platform_admin:${PLATFORM_ADMIN_PASSWORD}@postgres:5432/bosstodo
+      ADMIN_PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}/admin
+      ADMIN_RELEASE_DIR: /var/lib/bosstodo/releases
+      ADMIN_RELEASE_PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      ADMIN_BACKUP_DIR: /var/lib/bosstodo/backups
+      ADMIN_BACKUP_KEY_FILE: /run/secrets/system-backup.key
+      ADMIN_BACKUP_SET_ID: ${ADMIN_BACKUP_SET_ID:?ADMIN_BACKUP_SET_ID is required}
+      ADMIN_BACKUP_PRIVATE_NETWORK: 'true'
+      ADMIN_BACKUP_BUSINESS_URL: postgresql://bosstodo_backup:${BACKUP_OPERATOR_PASSWORD}@postgres:5432/bosstodo
+      ADMIN_BACKUP_IDENTITY_URL: postgresql://bosstodo_backup:${BACKUP_OPERATOR_PASSWORD}@postgres:5432/keycloak
+      ADMIN_BACKUP_RESTORE_URL: postgresql://bosstodo_backup:${BACKUP_OPERATOR_PASSWORD}@postgres:5432/postgres
+      ADMIN_OIDC_ISSUER: ${PUBLIC_ORIGIN}/identity/realms/bosstodo-admin
+      ADMIN_OIDC_AUDIENCE: bosstodo-admin
+      ADMIN_OIDC_CLIENT_ID: bosstodo-admin
+      ADMIN_OIDC_CLIENT_SECRET: ${ADMIN_OIDC_CLIENT_SECRET:?ADMIN_OIDC_CLIENT_SECRET is required}
+      ADMIN_OIDC_JWKS_URL: http://keycloak:8080/realms/bosstodo-admin/protocol/openid-connect/certs
+      ADMIN_OIDC_TOKEN_URL: http://keycloak:8080/realms/bosstodo-admin/protocol/openid-connect/token
+      ADMIN_OIDC_AUTHORIZE_URL: ${PUBLIC_ORIGIN}/identity/realms/bosstodo-admin/protocol/openid-connect/auth
+      ADMIN_IDENTITY_BASE_URL: http://keycloak:8080
+      ADMIN_IDENTITY_REALM: bosstodo
+      ADMIN_IDENTITY_CLIENT_ID: bosstodo-admin-service
+      ADMIN_IDENTITY_CLIENT_SECRET: ${ADMIN_IDENTITY_CLIENT_SECRET:?ADMIN_IDENTITY_CLIENT_SECRET is required}
+      OIDC_ISSUER: ${PUBLIC_ORIGIN}/identity/realms/bosstodo
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-14321}:4321"
+    volumes:
+      - server-releases:/var/lib/bosstodo/releases
+      - server-backups:/var/lib/bosstodo/backups
+      - ./secrets/system-backup.key:/run/secrets/system-backup.key:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_started}
+      cloud: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, scripts/check-admin-ready.js]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  push-test-sink:
+    build: .
+    restart: unless-stopped
+    command: [node, src/reminders/push-test-sink.js]
+    environment:
+      PUSH_SINK_TOKEN: ${PUSH_SINK_TOKEN:?PUSH_SINK_TOKEN is required}
+      PUSH_SINK_DATA_DIR: /data
+    ports:
+      - "127.0.0.1:${PUSH_SINK_PORT:-14320}:4320"
+    volumes:
+      - server-push-sink:/data
+    healthcheck:
+      test: [CMD, node, scripts/check-ready.js]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+volumes:
+  server-postgres:
+  server-push-sink:
+  server-releases:
+  server-backups:

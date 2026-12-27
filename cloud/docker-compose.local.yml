@@ -1,0 +1,158 @@
+name: bosstodo-clean-dev
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bosstodo
+      POSTGRES_USER: bosstodo_admin
+      POSTGRES_PASSWORD: local-test-admin-only
+      PLATFORM_ADMIN_PASSWORD: local-test-platform-admin-password-2026-only
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - local-postgres:/var/lib/postgresql/data
+      - ./docker/local-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U bosstodo_admin -d bosstodo]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  keycloak:
+    image: bosstodo-dev-identity:baseline
+    build:
+      context: .
+      dockerfile: docker/keycloak/Dockerfile
+    command: [start-dev, --import-realm, --features=account-api:v1]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak_local
+      KC_DB_PASSWORD: local-test-identity-only
+      KC_HOSTNAME: http://127.0.0.1:${KEYCLOAK_PORT:-18081}
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-18081}:8080"
+    volumes:
+      - ./docker/local-keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+  cloud:
+    image: &runtime-image bosstodo-dev-cloud:baseline
+    build: &runtime-build
+      context: .
+      args:
+        PUBLIC_BASE_PATH: /admin/
+    environment: &cloud-env
+      HOST: 0.0.0.0
+      PORT: 4317
+      DATABASE_URL: postgresql://bosstodo_app:local-test-app-only@postgres:5432/bosstodo
+      DATABASE_ADMIN_URL: postgresql://bosstodo_admin:local-test-admin-only@postgres:5432/bosstodo
+      PLATFORM_ADMIN_PASSWORD: local-test-platform-admin-password-2026-only
+      BACKUP_OPERATOR_PASSWORD: local-test-backup-operator-password-2026-only
+      OIDC_ISSUER: http://127.0.0.1:${KEYCLOAK_PORT:-18081}/realms/bosstodo-mcp
+      OIDC_AUDIENCE: bosstodo-cloud
+      OIDC_DESKTOP_CLIENT_ID: bosstodo-desktop
+      OIDC_OWNER_CLIENT_IDS: bosstodo-desktop,bosstodo-mobile
+      OIDC_JWKS_URL: http://keycloak:8080/realms/bosstodo-mcp/protocol/openid-connect/certs
+      OIDC_TOKEN_URL: http://keycloak:8080/realms/bosstodo-mcp/protocol/openid-connect/token
+      OIDC_ACCOUNT_URL: http://keycloak:8080/realms/bosstodo-mcp
+      OIDC_REQUIRE_EMAIL_VERIFIED: ${OIDC_REQUIRE_EMAIL_VERIFIED:-false}
+      ALLOW_INSECURE_LOOPBACK_OIDC: "true"
+      CLOUD_PUBLIC_ORIGIN: http://127.0.0.1:${CLOUD_PORT:-14318}
+      RELEASE_PROXY_ORIGIN: http://admin:4321
+      MCP_PUBLIC_ORIGIN: http://127.0.0.1:${MCP_PORT:-14319}
+      BOSSTODO_SKILLS_URL: ${BOSSTODO_SKILLS_URL:-https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo-Skills-3.0.0.zip}
+      BOSSTODO_SKILLS_SHA256: ${BOSSTODO_SKILLS_SHA256:-53d7380168756e0046370df20e1d0823aee029a72eef25bf13ba2d467b1c4cda}
+      CLOUD_REGION: local-acceptance-only
+      OBSERVABILITY_TOKEN: local-test-observability-token-2026-only
+      BOSSTODO_AGENT_TOKEN_SECRET: ${BOSSTODO_AGENT_TOKEN_SECRET:-local-agent-token-secret-change-me-2026-development-only}
+    ports:
+      - "127.0.0.1:${CLOUD_PORT:-14318}:4317"
+      - "127.0.0.1:${MCP_PORT:-14319}:4317"
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_started}
+    healthcheck:
+      test: [CMD, node, scripts/check-ready.js]
+      interval: 5s
+      timeout: 5s
+      retries: 50
+  admin:
+    image: *runtime-image
+    build: *runtime-build
+    command: [node, src/admin/start.js]
+    environment:
+      HOST: 0.0.0.0
+      ADMIN_PORT: 4321
+      ADMIN_DATABASE_URL: postgresql://bosstodo_platform_admin:local-test-platform-admin-password-2026-only@postgres:5432/bosstodo
+      ADMIN_PUBLIC_ORIGIN: http://127.0.0.1:${ADMIN_PORT:-14321}/admin
+      ADMIN_RELEASE_DIR: /var/lib/bosstodo/releases
+      ADMIN_RELEASE_PUBLIC_ORIGIN: http://127.0.0.1:${CLOUD_PORT:-14318}
+      ADMIN_BACKUP_DIR: /var/lib/bosstodo/backups
+      ADMIN_BACKUP_KEY_FILE: /var/lib/bosstodo/backups/system.key
+      ADMIN_BACKUP_INITIALIZE_LOCAL_KEY: 'true'
+      ADMIN_BACKUP_SET_ID: bosstodo-local-system-v1
+      ADMIN_BACKUP_PRIVATE_NETWORK: 'true'
+      ADMIN_BACKUP_BUSINESS_URL: postgresql://bosstodo_backup:local-test-backup-operator-password-2026-only@postgres:5432/bosstodo
+      ADMIN_BACKUP_IDENTITY_URL: postgresql://bosstodo_backup:local-test-backup-operator-password-2026-only@postgres:5432/keycloak
+      ADMIN_BACKUP_RESTORE_URL: postgresql://bosstodo_backup:local-test-backup-operator-password-2026-only@postgres:5432/postgres
+      ADMIN_OIDC_ISSUER: http://127.0.0.1:${KEYCLOAK_PORT:-18081}/realms/bosstodo-admin
+      ADMIN_OIDC_AUDIENCE: bosstodo-admin
+      ADMIN_OIDC_CLIENT_ID: bosstodo-admin
+      ADMIN_OIDC_CLIENT_SECRET: local-admin-client-secret-only
+      ADMIN_OIDC_JWKS_URL: http://keycloak:8080/realms/bosstodo-admin/protocol/openid-connect/certs
+      ADMIN_OIDC_TOKEN_URL: http://keycloak:8080/realms/bosstodo-admin/protocol/openid-connect/token
+      ADMIN_OIDC_AUTHORIZE_URL: http://127.0.0.1:${KEYCLOAK_PORT:-18081}/realms/bosstodo-admin/protocol/openid-connect/auth
+      ADMIN_IDENTITY_BASE_URL: http://keycloak:8080
+      ADMIN_IDENTITY_REALM: bosstodo-mcp
+      ADMIN_IDENTITY_CLIENT_ID: bosstodo-admin-service
+      ADMIN_IDENTITY_CLIENT_SECRET: local-user-manager-client-secret
+      OIDC_ISSUER: http://127.0.0.1:${KEYCLOAK_PORT:-18081}/realms/bosstodo-mcp
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-14321}:4321"
+    volumes:
+      - local-releases:/var/lib/bosstodo/releases
+      - local-backups:/var/lib/bosstodo/backups
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_started}
+      cloud: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, scripts/check-admin-ready.js]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  reminder-worker:
+    image: *runtime-image
+    build: *runtime-build
+    command: [node, src/reminder-worker-main.js]
+    environment:
+      DATABASE_URL: postgresql://bosstodo_reminder_worker:local-test-worker-only@postgres:5432/bosstodo
+      PUSH_SINK_URL: http://push-test-sink:4320/deliveries
+      PUSH_SINK_TOKEN: local-test-sink-only
+    depends_on:
+      cloud: {condition: service_healthy}
+      push-test-sink: {condition: service_healthy}
+  push-test-sink:
+    image: *runtime-image
+    build: *runtime-build
+    command: [node, src/reminders/push-test-sink.js]
+    environment:
+      PUSH_SINK_TOKEN: local-test-sink-only
+      PUSH_SINK_DATA_DIR: /data
+    ports:
+      - "127.0.0.1:${PUSH_SINK_PORT:-14320}:4320"
+    volumes:
+      - local-push-sink:/data
+    healthcheck:
+      test: [CMD, node, scripts/check-ready.js]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+volumes:
+  local-postgres:
+  local-push-sink:
+  local-releases:
+  local-backups:

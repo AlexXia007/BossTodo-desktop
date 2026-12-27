@@ -1,0 +1,59 @@
+groups:
+  - name: bosstodo-cloud
+    rules:
+      - alert: BossTodoCloudTargetDown
+        expr: up{job="bosstodo-cloud"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: BossTodo 云服务监控目标不可用
+          description: Prometheus 已连续 1 分钟无法采集 BossTodo 云服务。
+
+      - alert: BossTodoCloudNotReady
+        expr: bosstodo_ready{job="bosstodo-cloud"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: BossTodo 云服务未就绪
+          description: 数据库、数据结构、OIDC 公钥或退出状态检查未通过。
+
+      - alert: BossTodoCloudHighServerErrorRate
+        expr: |
+          sum(rate(bosstodo_http_requests_total{job="bosstodo-cloud",status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(bosstodo_http_requests_total{job="bosstodo-cloud"}[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: BossTodo 云服务错误率偏高
+          description: 最近 5 分钟服务端错误率持续高于 5%。
+
+      - alert: BossTodoCloudHighRequestLatency
+        expr: |
+          sum(rate(bosstodo_http_request_duration_seconds_sum{job="bosstodo-cloud"}[5m]))
+          /
+          clamp_min(sum(rate(bosstodo_http_request_duration_seconds_count{job="bosstodo-cloud"}[5m])), 0.001)
+          > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: BossTodo 云服务响应变慢
+          description: 最近 5 分钟 HTTP 请求平均响应时间持续超过 1 秒。
+
+      - alert: BossTodoCloudSlowSynchronization
+        expr: |
+          sum(rate(bosstodo_sync_request_duration_seconds_sum{job="bosstodo-cloud"}[5m]))
+          /
+          clamp_min(sum(rate(bosstodo_sync_request_duration_seconds_count{job="bosstodo-cloud"}[5m])), 0.001)
+          > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: BossTodo 同步请求变慢
+          description: 最近 5 分钟同步请求平均响应时间持续超过 2 秒。

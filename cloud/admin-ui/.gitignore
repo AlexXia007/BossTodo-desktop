@@ -1,0 +1,6 @@
+node_modules/
+.runtime/
+dist/
+output/
+.env.local
+*.tsbuildinfo

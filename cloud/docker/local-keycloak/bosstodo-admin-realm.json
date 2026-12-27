@@ -1,0 +1,93 @@
+{
+  "realm": "bosstodo-admin",
+  "displayName": "BossTodo Admin",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": false,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 5,
+  "maxFailureWaitSeconds": 60,
+  "passwordPolicy": "length(8) and notUsername and notEmail",
+  "roles": {
+    "realm": [
+      {
+        "name": "bosstodo-admin"
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "admin",
+      "email": "admin@bosstodo.local",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "bosstodo-admin"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "temporary": true,
+          "credentialData": "{\"hashIterations\":600000,\"algorithm\":\"pbkdf2-sha256\",\"additionalParameters\":{}}",
+          "secretData": "{\"value\":\"oOdnfBxWcNLrxsr34ny04OXqXCDHQBTItIkCsW51Vgs=\",\"salt\":\"bW9saXRvZG8tYm9vdHN0cmFwLWFkbWluLTIwMjY=\"}"
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "bosstodo-admin",
+      "name": "BossTodo 管理后台",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "local-admin-client-secret-only",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://127.0.0.1:14321/admin/auth/callback"
+      ],
+      "webOrigins": [
+        "http://127.0.0.1:14321"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "platform-admin-role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "name": "bosstodo-admin-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "bosstodo-admin",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

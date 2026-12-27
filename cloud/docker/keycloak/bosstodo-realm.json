@@ -1,0 +1,141 @@
+{
+  "realm": "bosstodo",
+  "displayName": "BossTodo",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "verifyEmail": false,
+  "rememberMe": false,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "zh-CN",
+    "en"
+  ],
+  "defaultLocale": "zh-CN",
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 5,
+  "maxFailureWaitSeconds": 60,
+  "passwordPolicy": "length(8) and notUsername and notEmail",
+  "accessTokenLifespan": 300,
+  "clients": [
+    {
+      "clientId": "bosstodo-desktop",
+      "name": "茉莉桌面端本地验收",
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "http://127.0.0.1/*"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ],
+      "protocolMappers": [
+        {
+          "name": "bosstodo-cloud-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "bosstodo-cloud",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "bosstodo-mobile",
+      "name": "茉莉 iOS 移动端本地验收",
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "bosstodo://oauth/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ],
+      "protocolMappers": [
+        {
+          "name": "bosstodo-cloud-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "bosstodo-cloud",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "老板",
+      "email": "boss@local.bosstodo",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "offline_access"
+      ],
+      "firstName": "本地",
+      "lastName": "老板",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "bosstodo-local-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "admin@qq.com",
+      "email": "admin@qq.com",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "offline_access"
+      ],
+      "firstName": "本地",
+      "lastName": "测试账号",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "MoliLocal-Dev26!",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

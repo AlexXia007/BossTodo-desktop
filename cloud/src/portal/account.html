@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>BossTodo · 我的 AI 秘书</title>
+  <link rel="stylesheet" href="./agents.css">
+</head>
+<body>
+<header><strong>BossTodo</strong><span>AI 秘书</span><button id="login">登录账号</button><button id="logout" hidden>退出登录</button></header>
+<main>
+  <h1>我的 AI 秘书</h1>
+  <p id="intro">让 Codex、Claude Code、WorkBuddy 等常用助手帮你安排会议、跟进事项和提醒。</p>
+  <p id="status" role="status">请先登录</p>
+  <section id="workspace" hidden>
+    <section id="draft-section" hidden>
+      <h2>待确认安排</h2>
+      <div id="draft"></div>
+      <button id="confirm" class="primary">确认这份安排</button>
+    </section>
+
+    <section id="connections-section">
+      <div class="section-heading"><h2>已连接的 AI 助手</h2><button id="new-agent" class="secondary">连接新的 AI 助手</button></div>
+      <ul id="agents"></ul>
+      <p id="agents-empty" class="hint" hidden>还没有连接。复制一次指令，交给常用的 AI 助手即可。</p>
+    </section>
+
+    <section id="grant-section" class="pairing-panel" hidden>
+      <h2>连接你的 AI 秘书</h2>
+      <p class="hint">复制完整指令并发给助手，它会安装所需内容并完成连接。每个助手独立授权。</p>
+      <form id="grant">
+        <details><summary>自定义权限</summary><fieldset><legend>允许访问 <span id="scope-count"></span></legend><div id="scopes"></div></fieldset></details>
+        <button id="authorize" type="submit" class="primary">一键复制给 AI</button>
+        <button id="cancel-grant" type="button" class="secondary">取消</button>
+      </form>
+    </section>
+
+    <section id="pairing-section" class="pairing-panel" hidden aria-live="polite">
+      <h2>正在等待你的 AI 助手连接……</h2>
+      <p>配对有效期 <strong id="pairing-count">10</strong> 分钟。连接成功后会自动出现在列表中。</p>
+      <p id="copy-result" role="status"></p>
+      <div class="pairing-actions"><button id="copy-agent" class="primary">重新复制</button><button id="cancel-pairing" class="secondary">取消配对</button></div>
+      <textarea id="setup-text" aria-label="配对指令" rows="8" readonly hidden></textarea>
+    </section>
+
+    <section id="manage-section" class="manage-panel" hidden>
+      <div class="section-heading"><h2 id="manage-title">管理助手</h2><button id="close-manage" class="icon-button" aria-label="收起管理">×</button></div>
+      <label for="agent-name">连接名称</label>
+      <div class="inline-action"><input id="agent-name" maxlength="100"><button id="save-name" class="secondary">保存名称</button></div>
+      <fieldset><legend>允许访问</legend><div id="manage-scopes" class="scope-grid"></div><button id="save-scopes" class="secondary">保存权限</button></fieldset>
+      <div class="pairing-actions"><button id="re-pair" class="secondary">重新配对</button><button id="disconnect" class="danger-button">断开连接</button></div>
+    </section>
+
+    <details class="advanced-help">
+      <summary>手动安装与技术信息</summary>
+      <p>当前客户端不支持自动配置时，可按安装说明手动完成。</p>
+      <label>服务地址<input id="mcp-address" readonly></label>
+      <a id="manual-install" href="https://github.com/AlexXia007/BossTodo-desktop/blob/bosstodo/docs/AGENT-INSTALL.md" target="_blank" rel="noreferrer">查看安装说明</a>
+    </details>
+    <p class="download"><a id="skills-download" href="https://github.com/AlexXia007/BossTodo-desktop/releases/latest" rel="noreferrer" target="_blank">获取 BossTodo Skill 安装包</a></p>
+  </section>
+</main>
+<script src="./agents.js"></script>
+</body>
+</html>

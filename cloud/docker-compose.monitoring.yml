@@ -1,0 +1,31 @@
+services:
+  cloud:
+    environment:
+      OBSERVABILITY_TOKEN_FILE: /run/secrets/observability_token
+    secrets:
+      - observability_token
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    ports:
+      - "19090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - bosstodo-prometheus:/prometheus
+    secrets:
+      - observability_token
+    depends_on:
+      cloud:
+        condition: service_healthy
+
+secrets:
+  observability_token:
+    file: ./.runtime/monitoring/observability-token.txt
+
+volumes:
+  bosstodo-prometheus:

@@ -1,0 +1,23 @@
+{
+  "backupSetId": "replace-with-your-environment-id",
+  "keyId": "replace-with-key-generation-id",
+  "keyFile": "REPLACE_WITH_ABSOLUTE_PATH_TO_PROTECTED_BASE64_KEY",
+  "binDir": "REPLACE_WITH_ABSOLUTE_PATH_TO_POSTGRES_BIN",
+  "outputDir": "REPLACE_WITH_ABSOLUTE_PATH_TO_ENCRYPTED_BACKUP_DIRECTORY",
+  "workDir": "REPLACE_WITH_ABSOLUTE_PATH_TO_PRIVATE_STAGING_DIRECTORY",
+  "auditFile": "REPLACE_WITH_ABSOLUTE_PATH_TO_AUDIT_JSONL",
+  "database": {
+    "host": "database.example.invalid",
+    "port": 5432,
+    "database": "bosstodo",
+    "user": "bosstodo_backup",
+    "passwordFile": "REPLACE_WITH_ABSOLUTE_PATH_TO_PROTECTED_PASSWORD",
+    "sslmode": "verify-full",
+    "sslrootcert": "REPLACE_WITH_ABSOLUTE_PATH_TO_CA_CERTIFICATE"
+  },
+  "appRole": "bosstodo_app",
+  "retention": {
+    "keepLatest": 7,
+    "keepDays": 30
+  }
+}

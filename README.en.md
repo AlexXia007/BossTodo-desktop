@@ -8,7 +8,7 @@
 
 Tell **Codex, Claude Code, WorkBuddy** or another compatible AI assistant. Through MCP, your assistant records the owner, deadline and reminder in BossTodo. At 4, a desktop alert prompts you to check in. If Wang needs another half hour, choose **Contacted, waiting for reply** and set a reminder for 4:30. The conversation notes and the next reminder stay on the same task.
 
-[Download Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo.Setup.3.0.0.exe) · [Download the AI Secretary Skill](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo-Skills-3.0.0.zip) · [Setup guide](docs/AGENT-INSTALL.en.md) · [Changelog](CHANGELOG.en.md)
+[Download Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.2/BossTodo.Setup.3.0.2.exe) · [Download the AI Secretary Skill](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.2/BossTodo-Skills-3.0.2.zip) · [Setup guide](docs/AGENT-INSTALL.en.md) · [Changelog](CHANGELOG.en.md)
 
 ![The BossTodo workspace with meetings, delegated work and a proposal](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/01-workspace-meeting.png)
 
@@ -106,9 +106,23 @@ The current source passes preferences through BossTodo MCP results. Using them r
 
 ## What's included
 
-This repository contains the desktop client, one unified AI Secretary Skill and the public sync contract. Your authorized assistant supplies the AI. BossTodo doesn't read your chats or email automatically or contact colleagues on your behalf. Shared team lists and a full screenshot-to-task workflow are still in development.
+This repository contains the desktop client, one unified AI Secretary Skill, the public sync contract and a self-hostable cloud service (`cloud/`). Your authorized assistant supplies the AI. BossTodo doesn't read your chats or email automatically or contact colleagues on your behalf. Shared team lists and a full screenshot-to-task workflow are still in development.
 
 The desktop screenshots show the Chinese interface with fictional data and a simulated clock, captured on December 25, 2026. The dialogue image illustrates a recorded model response. See the [full gallery (Chinese)](docs/PRODUCT-STORY.md) and [Skill inventory (Chinese)](docs/SKILL-INVENTORY.md).
+
+## Cloud service
+
+`cloud/` is the open-source service that pairs with the desktop app: accounts and sign-in, PostgreSQL sync, the Agent MCP endpoint, cloud reminders and the admin console. It runs the same code as the public service at [ai.zhongcaowa.cn/bosstodo](https://ai.zhongcaowa.cn/bosstodo), and you can deploy it yourself.
+
+```sh
+cd cloud
+npm ci
+npm --prefix admin-ui ci
+npm run build:admin
+docker compose -f docker-compose.local.yml up -d --build
+```
+
+See [cloud/README.md](cloud/README.md) for local endpoints, environment variables and deployment. The repository contains no production credentials.
 
 ## Development
 
