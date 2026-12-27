@@ -1,6 +1,6 @@
 {
   "name": "@bosstodo/sync-contract",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "private": false,
   "description": "Public protocol and validation for BossTodo personal-space sync",
   "main": "index.js",

@@ -1,7 +1,7 @@
 const PROTOCOL_VERSION = 3;
 const MAX_CHANGES = 2000;
 const MAX_OPERATION_BYTES = 4 * 1024 * 1024;
-const MIN_CLIENT_VERSION = '3.0.0-dev.1';
+const MIN_CLIENT_VERSION = '3.0.0';
 const REQUIRED_CAPABILITIES = Object.freeze([
   'history-checkpoint-v1',
   'recovery-snapshot-v1',
@@ -79,15 +79,39 @@ function isObject(value) {
 }
 
 function compareVersions(left, right) {
-  const parse = (value) => String(value).split('.').map((part) => {
-    const match = part.match(/^\d+/);
-    return Number(match ? match[0] : 0);
-  });
+  const parse = (value) => {
+    const [core, prerelease] = String(value).split('-', 2);
+    const numbers = core.split('.').map((part) => {
+      const match = part.match(/^\d+/);
+      return Number(match ? match[0] : 0);
+    });
+    return { numbers, prerelease: prerelease || '' };
+  };
   const a = parse(left);
   const b = parse(right);
-  for (let index = 0; index < Math.max(a.length, b.length); index++) {
-    const difference = (a[index] || 0) - (b[index] || 0);
+  for (let index = 0; index < Math.max(a.numbers.length, b.numbers.length); index++) {
+    const difference = (a.numbers[index] || 0) - (b.numbers[index] || 0);
     if (difference) return difference;
+  }
+  if (!a.prerelease || !b.prerelease) {
+    if (a.prerelease === b.prerelease) return 0;
+    return a.prerelease ? -1 : 1;
+  }
+  return comparePrerelease(a.prerelease, b.prerelease);
+}
+
+function comparePrerelease(left, right) {
+  const a = left.split('.');
+  const b = right.split('.');
+  for (let index = 0; index < Math.max(a.length, b.length); index++) {
+    if (a[index] === undefined) return -1;
+    if (b[index] === undefined) return 1;
+    if (a[index] === b[index]) continue;
+    const numericLeft = /^\d+$/.test(a[index]);
+    const numericRight = /^\d+$/.test(b[index]);
+    if (numericLeft && numericRight) return Math.sign(Number(a[index]) - Number(b[index]));
+    if (numericLeft !== numericRight) return numericLeft ? -1 : 1;
+    return a[index] < b[index] ? -1 : 1;
   }
   return 0;
 }

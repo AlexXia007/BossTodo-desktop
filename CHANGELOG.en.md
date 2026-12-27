@@ -2,6 +2,12 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
+## [3.0.1] - 2026-12-27 · Stable
+
+- Fix cloud sync rejecting the stable `3.0.0` client as older than `3.0.0-dev.1`. Version comparison now follows SemVer, so a prerelease sorts below the stable release of the same core version.
+- Align the minimum client version with the published stable `3.0.0`.
+- Add a regression test for sync contract version comparison and include it in the default test run.
+
 ## [3.0.0] - 2026-12-27 · Stable
 
 - Redesign first-run setup around **Connect my AI secretary**: welcome, copy, wait for connection and start using.
