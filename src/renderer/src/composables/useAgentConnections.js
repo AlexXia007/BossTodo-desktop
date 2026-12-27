@@ -168,9 +168,10 @@ export function useAgentConnections({ onConnected } = {}) {
   }
 
   async function updateAgent(agent, nextScopes) {
+    const added = nextScopes.filter(scope => !agent.scopes?.includes(scope))
     await api.cloud.agentUpdate(agent.agent_id, { scopes: nextScopes })
     await refresh()
-    notice.value = '访问权限已更新。'
+    notice.value = added.length ? '访问权限已更新。新增权限需要重新配对后生效。' : '访问权限已更新。'
   }
 
   async function revokeAgent(agent) {

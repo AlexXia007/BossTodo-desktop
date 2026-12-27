@@ -2,6 +2,10 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
+## [3.0.2] - 2026-12-27 · Stable
+
+- After changing access permissions, the notice now explains that added permissions take effect after re-pairing. Removed permissions still apply immediately.
+
 ## [3.0.1] - 2026-12-27 · Stable
 
 - Fix cloud sync rejecting the stable `3.0.0` client as older than `3.0.0-dev.1`. Version comparison now follows SemVer, so a prerelease sorts below the stable release of the same core version.
