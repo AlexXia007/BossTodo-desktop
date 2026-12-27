@@ -103,16 +103,16 @@ try {
     $receipt = [ordered]@{
         version = $version
         defaultCloudUrl = 'https://ai.zhongcaowa.cn/bosstodo'
-        installer = $installer
+        installer = Split-Path -Leaf $installer
         installerBytes = (Get-Item -LiteralPath $installer).Length
         installerSha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-        skillsZip = $skillZip
+        skillsZip = Split-Path -Leaf $skillZip
         skillsZipSha256 = (Get-FileHash -LiteralPath $skillZip -Algorithm SHA256).Hash.ToLowerInvariant()
         skillFiles = 28
         packagedLoginUiVerified = $true
         skillInstallAndConflictVerified = $true
         cloudRegistrationAndSyncVerified = $false
-        cloudBlocker = 'Public server advertises protocol 1; this package requires protocol 3.'
+        cloudVerification = 'This build checks the packaged sign-in UI in isolation; it does not register or sync a live account.'
     }
     $json = $receipt | ConvertTo-Json -Depth 4
     [IO.File]::WriteAllText((Join-Path $output 'package-verification.json'), $json + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))

@@ -189,6 +189,12 @@ class DesktopUpdateService {
         checkedAt: new Date().toISOString() });
       const published = await this.readPublishedRelease();
       if (this.disposed || generation !== this.generation) return this.getState();
+      if (published === null) {
+        this.pendingInfo = this.downloadedInfo = null;
+        this.downloadedVersion = null;
+        this.setState({ status: 'no_release', availableVersion: null, progress: 0, downloadedAt: null, error: '' });
+        return this.getState();
+      }
       const relation = compareVersions(published.version, this.app.getVersion());
       if (relation === null) throw Object.assign(new Error('Invalid release version'), { code: 'UPDATE_FEED_INVALID' });
       if (relation <= 0) {
@@ -228,6 +234,8 @@ class DesktopUpdateService {
     if (!response.ok) throw Object.assign(new Error('Update service unavailable'), { code: 'UPDATE_FEED_UNAVAILABLE' });
     let envelope;
     try { envelope = await response.json(); } catch { throw Object.assign(new Error('Invalid JSON'), { code: 'UPDATE_FEED_INVALID' }); }
+    // The cloud returns an explicit null for an empty or withdrawn channel.
+    if (envelope?.code === 'OK' && envelope.data === null) return null;
     const release = envelope?.code === 'OK' ? envelope.data : envelope;
     if (!release?.published || release.withdrawn || !semver.valid(release.version)
       || !Array.isArray(release.files) || !release.files.length) {
@@ -252,7 +260,7 @@ class DesktopUpdateService {
   async verifyCurrentRelease(info) {
     if (!info?.version || !info.files?.length || !this.feedUrl || (info.feed && info.feed !== this.feedUrl.href)) return false;
     const release = await this.readPublishedRelease();
-    if (release.version !== info.version || !Number.isFinite(Date.parse(release.publishedAt || release.published))) return false;
+    if (!release || release.version !== info.version || !Number.isFinite(Date.parse(release.publishedAt || release.published))) return false;
     return info.files.every(file => release.files.some(entry => entry?.name === file.name
       && (entry.releaseId || release.releaseId) === file.releaseId && entry.sha512 === file.sha512
       && Number(entry.size) === file.size));

@@ -72,6 +72,34 @@ async function main() {
   assert.match(offlineState.error, /联网/);
   offline.service.dispose();
 
+  const emptyChannel = { code: 'OK', message: '完成', data: null };
+  const empty = createService({ current: emptyChannel });
+  await empty.service.start();
+  assert.equal(empty.service.getState().status, 'no_release');
+  const checked = await empty.service.checkNow();
+  assert.equal(checked.status, 'no_release');
+  assert.equal(checked.error, '');
+  assert.equal(checked.availableVersion, null);
+  assert.equal(empty.getCheckCount(), 0, 'An empty channel has no manifest to download');
+  empty.service.dispose();
+
+  for (const current of [null, {}, { code: 'OK' }, { code: 'ERROR', data: null },
+    { code: 'OK', data: { ...currentRelease, files: [] } }]) {
+    const invalid = createService({ current });
+    assert.equal((await invalid.service.checkNow()).status, 'error');
+    assert.equal(invalid.getCheckCount(), 0);
+    invalid.service.dispose();
+  }
+
+  const removed = createService({ current: emptyChannel });
+  await removed.service.refreshFeed();
+  removed.service.handleAvailable(releaseInfo);
+  await removed.service.handleDownloaded(releaseInfo);
+  assert.equal(removed.service.getState().status, 'withdrawn');
+  assert.equal(removed.prompts.length, 0);
+  assert.equal(removed.updater.installCall, undefined);
+  removed.service.dispose();
+
   const alreadyCurrent = createService({ current: { ...currentRelease, version: '2.0.1' } });
   const alreadyCurrentState = await alreadyCurrent.service.checkNow();
   assert.equal(alreadyCurrentState.status, 'current');

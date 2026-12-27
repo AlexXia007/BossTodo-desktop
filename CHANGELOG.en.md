@@ -2,7 +2,11 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
-## Unreleased · 3.0.0-rc.2
+## Unreleased · 3.0.0-rc.3
+
+- Automatic and manual checks now show the installed version and “No updates available” when the update channel is empty. Previously this triggered an incomplete response error. Withdrawn downloads still cannot be installed.
+
+### 3.0.0-rc.2 source changes
 
 - Add a dismissible sign-in prompt on first use and a shortcut to Agent Connections after sign-in.
 - Offer a direct Skills download. “Copy for Agent” provides setup and verification instructions. Copy the token separately.

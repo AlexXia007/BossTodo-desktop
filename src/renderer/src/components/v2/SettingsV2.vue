@@ -111,6 +111,7 @@ const clearError = ref('')
 const dataSummary = reactive({ loading: false, error: '', guest: false, tasks: 0, contacts: 0, lists: 0, reminders: 0 })
 const updateStatusLabel = computed(() => ({
   idle: '正在读取更新状态', checking: '正在检查更新', current: `当前版本 ${updateState.currentVersion} 已是最新`,
+  no_release: `当前版本 ${updateState.currentVersion} · 暂无可用更新`,
   unconfigured: '登录云服务后自动检查更新', unsupported: '自动更新暂支持 Windows x64',
   available: '已发现新版本，正在自动下载', downloading: `正在下载 · ${Math.round(updateState.progress)}%`,
   downloaded: '更新已下载并校验，可以安装', installing: '正在重启并安装', development: '开发运行中',

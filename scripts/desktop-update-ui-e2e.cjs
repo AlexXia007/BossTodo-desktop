@@ -32,7 +32,7 @@ async function main() {
   const version = '9.0.0';
   const name = 'BossTodo Setup 9.0.0.exe';
   const filePath = `/releases/files/${releaseId}/${encodeURIComponent(name)}`;
-  let published = true;
+  let published = false;
   let corrupted = false;
   let holdFile;
   let releaseHold;
@@ -42,8 +42,9 @@ async function main() {
     const route = new URL(request.url, 'http://127.0.0.1').pathname;
     if (route === '/releases/windows-x64/current') {
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({ published, publishedAt: '2026-12-25T00:00:00Z', version, releaseId,
-        files: [{ name, size: fixture.length, sha512 }] }));
+      response.end(JSON.stringify({ code: 'OK', message: '完成', data: published ? {
+        published: true, publishedAt: '2026-12-25T00:00:00Z', version, releaseId,
+        files: [{ name, size: fixture.length, sha512 }] } : null }));
     } else if (route === '/releases/windows-x64/latest.yml') {
       response.setHeader('content-type', 'text/yaml');
       response.end(`version: ${version}\nfiles:\n  - url: ${filePath}\n    sha512: ${sha512}\n    size: ${fixture.length}\npath: ${filePath}\nsha512: ${sha512}\nreleaseDate: '2026-12-25T00:00:00Z'\n`);
@@ -143,6 +144,19 @@ async function main() {
     }
     holdFile = new Promise(resolve => { releaseHold = resolve; });
     await configureUpdater('verified-fixture');
+    const emptyLabel = settings.getByText(`当前版本 ${require('../package.json').version} · 暂无可用更新`, { exact: true });
+    await emptyLabel.waitFor();
+    const before = requests.length;
+    await settings.getByRole('button', { name: '检查更新', exact: true }).click();
+    await settings.waitForFunction(() => document.querySelector('.update-actions button')?.disabled === false);
+    await emptyLabel.waitFor();
+    assert(requests.length > before);
+    assert(requests.every(request => request.path.endsWith('/current')));
+    assert.equal(await settings.locator('.update-error').count(), 0);
+    await shot('empty-channel');
+    checks.push('空频道首次检查与手动复查均正常，不请求清单；发布后可再次检查');
+    published = true;
+    await settings.getByRole('button', { name: '检查更新', exact: true }).click();
     await settings.waitForFunction(() => document.querySelector('.update-copy small')?.textContent.includes('已发现新版本'));
     releaseHold(); holdFile = null;
     await settings.getByRole('progressbar').waitFor();
