@@ -4,7 +4,7 @@
 
 ## Start here
 
-1. Install [BossTodo 3.0.0 for Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo.Setup.3.0.0.exe) and sign in or register. You can also start with a local list.
+1. Install [BossTodo 3.0.2 for Windows x64](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.2/BossTodo.Setup.3.0.2.exe) and sign in or register. You can also start with a local list.
 2. Open **Account Center → AI Secretary** and choose **Connect a new AI assistant**. A new installation opens this flow in the workspace.
 3. Select **Copy for AI**. Use **Custom permissions** first if you want to limit access.
 4. Paste the instructions into Codex, Claude Code, WorkBuddy or another compatible assistant. Wait for its connection report.
@@ -26,7 +26,9 @@ The desktop **Account Center → AI Secretary** and the [web center](https://ai.
 
 ## Manual installation
 
-If your client cannot configure itself, download [BossTodo-Skills-3.0.0.zip](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.0/BossTodo-Skills-3.0.0.zip). Verify the SHA-256 supplied in your pairing instructions, then install the complete `skills/bosstodo` folder.
+If your client cannot configure itself, download [BossTodo-Skills-3.0.2.zip](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.2/BossTodo-Skills-3.0.2.zip). Verify the SHA-256 supplied in your pairing instructions, then install the complete `skills/bosstodo` folder.
+
+If you previously installed the two retired Skills (`ai-secretary-codex-core`, `bosstodo-mcp`), delete their folders and keep only `skills/bosstodo`. The retired versions are no longer maintained and should not be distributed alongside the current Skill.
 
 Run this from the repository or extracted archive:
 
