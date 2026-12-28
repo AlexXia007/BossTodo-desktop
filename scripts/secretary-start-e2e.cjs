@@ -106,6 +106,11 @@ async function main() {
     assert.equal(pairing.clientId, undefined);
     assert.equal(await main.getByRole('button', { name: '复制密钥' }).count(), 0);
     await main.screenshot({ path: path.join(out, '02-waiting.png') });
+    await connect.getByRole('button', { name: '重新复制' }).click();
+    await main.getByText('已复制。把内容发给你常用的 AI 助手，它会完成接入。').waitFor();
+    const copiedAgain = await app.evaluate(() => globalThis.setupCopy);
+    assert(copiedAgain.includes(pairingCode), 'copy again must keep the one-time pairing code');
+    assert.equal(await main.getByText('云端尚未返回完整的配对指令，请更新云服务后重试。').count(), 0);
     console.log('PASS Electron: welcome, explicit sign-in, automatic pairing name and scoped one-time handoff');
 
     await app.evaluate(() => { globalThis.setupPairingConsumed = true; });

@@ -2,6 +2,10 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
+## [3.0.3] - 2026-12-27 · Stable
+
+- Fix **Copy again** during pairing reporting incomplete instructions. Status polling no longer overwrites the one-time pairing instructions.
+
 ## [3.0.2] - 2026-12-27 · Stable
 
 - After changing access permissions, the notice now explains that added permissions take effect after re-pairing. Removed permissions still apply immediately.

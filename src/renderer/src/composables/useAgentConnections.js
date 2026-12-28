@@ -74,7 +74,10 @@ export function useAgentConnections({ onConnected } = {}) {
       const result = await api.cloud.agentPairingStatus(pairingId)
       if (pairing.value?.pairingId !== pairingId) return
       pollFailures = 0
-      pairing.value = result
+      // Keep the one-time instructions from the create response. Status polling
+      // must not erase pairingCode/accountId/setupInstructions, or "copy again"
+      // would fail while the pairing is still pending.
+      pairing.value = { ...pairing.value, ...result }
       if (result.status === 'consumed') {
         if (!result.verified) {
           if (new Date(result.consumedAt || result.expiresAt).getTime() + 120000 <= Date.now()) {
