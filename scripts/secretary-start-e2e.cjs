@@ -134,8 +134,11 @@ async function main() {
     await settings.getByRole('button', { name: '保存权限' }).click();
     await settings.getByText('访问权限已更新。').waitFor();
     await settings.getByRole('button', { name: '重新配对' }).click();
-    await settings.getByText('正在等待你的 AI 助手连接……', { exact: true }).waitFor();
-    await settings.getByRole('button', { name: '取消配对' }).click();
+    const modal = settings.getByRole('dialog', { name: '复制给 AI 助手' });
+    await modal.waitFor();
+    await modal.getByRole('button', { name: '复制指令' }).click();
+    await modal.getByText('已复制到剪贴板，可以直接粘贴。').waitFor();
+    await modal.getByRole('button', { name: '取消配对' }).click();
     await settings.getByText('已取消配对。').waitFor();
     const calls = await app.evaluate(() => globalThis.setupAgentCalls);
     assert(calls.some(call => call[0] === 'rename' && call[2] === '办公秘书'));

@@ -33,6 +33,16 @@ export function useAgentConnections({ onConnected } = {}) {
     clearTimeout(expiryTimer)
   }
 
+  function showError(message) {
+    notice.value = ''
+    error.value = message
+  }
+
+  function showNotice(message) {
+    error.value = ''
+    notice.value = message
+  }
+
   async function refresh() {
     const requestVersion = ++version
     busy.value = true
@@ -46,7 +56,7 @@ export function useAgentConnections({ onConnected } = {}) {
       if (requestVersion === version) {
         connection.value = null
         agents.value = []
-        error.value = messageOf(cause)
+        showError(messageOf(cause))
       }
     } finally {
       if (requestVersion === version) busy.value = false
@@ -60,10 +70,10 @@ export function useAgentConnections({ onConnected } = {}) {
     try {
       const text = agentSetup(pairing.value, connection.value.mcpUrl)
       await api.clipboard.writeText(text)
-      notice.value = '已复制。把内容发给你常用的 AI 助手，它会完成接入。'
+      showNotice('已复制。把内容发给你常用的 AI 助手，它会完成接入。')
       return true
     } catch (cause) {
-      error.value = messageOf(cause, '复制未完成，请检查云服务后重试。')
+      showError(messageOf(cause, '复制未完成，请检查云服务后重试。'))
       return false
     }
   }
@@ -82,35 +92,35 @@ export function useAgentConnections({ onConnected } = {}) {
         if (!result.verified) {
           if (new Date(result.consumedAt || result.expiresAt).getTime() + 120000 <= Date.now()) {
             stopPolling()
-            error.value = '助手已完成配对，但连接验证尚未完成。请让它检查 MCP 并调用 get_context。'
+            showError('助手已完成配对，但连接验证尚未完成。请让它检查 MCP 并调用 get_context。')
             return
           }
-          notice.value = '助手已完成配对，正在验证连接……'
+          showNotice('助手已完成配对，正在验证连接……')
           timer = setTimeout(() => void poll(pairingId), 2000)
           return
         }
         stopPolling()
         await refresh()
-        notice.value = '你的 AI 秘书已连接。'
+        showNotice('你的 AI 秘书已连接。')
         onConnected?.(result)
         return
       }
       if (result.status === 'cancelled') {
         stopPolling()
         pairing.value = null
-        notice.value = '已取消配对。'
+        showNotice('已取消配对。')
         return
       }
       if (new Date(result.expiresAt).getTime() <= Date.now()) {
         stopPolling()
-        error.value = '配对已过期，请重新复制给 AI 助手。'
+        showError('配对已过期，请重新复制给 AI 助手。')
         return
       }
       error.value = ''
       timer = setTimeout(() => void poll(pairingId), 2000)
     } catch (cause) {
       if (pairing.value?.pairingId !== pairingId) return
-      if (++pollFailures >= 3) error.value = `${messageOf(cause)} 正在自动重试。`
+      if (++pollFailures >= 3) showError(`${messageOf(cause)} 正在自动重试。`)
       timer = setTimeout(() => void poll(pairingId), 2000)
     }
   }
@@ -131,18 +141,18 @@ export function useAgentConnections({ onConnected } = {}) {
       pollFailures = 0
       const copied = await copyPairing()
       if (!copied) throw new Error('配对已创建，但复制失败。请点击“重新复制”。')
-      notice.value = reconnect ? '已复制重新配对指令。原连接在助手完成配对前仍可使用。' : '已复制。把内容发给你常用的 AI 助手。'
+      showNotice(reconnect ? '已复制重新配对指令。原连接在助手完成配对前仍可使用。' : '已复制。把内容发给你常用的 AI 助手。')
       const pairingId = result.pairingId
       expiryTimer = setTimeout(() => {
         if (pairing.value?.pairingId === pairingId && pairing.value.status === 'pending') {
           stopPolling()
           pairing.value = { ...pairing.value, status: 'expired' }
-          error.value = '配对已过期，请重新复制给 AI 助手。'
+          showError('配对已过期，请重新复制给 AI 助手。')
         }
       }, Math.max(0, new Date(result.expiresAt).getTime() - Date.now()))
       timer = setTimeout(() => void poll(pairingId), 1200)
     } catch (cause) {
-      error.value = messageOf(cause, '配对未完成，请稍后重试。')
+      showError(messageOf(cause, '配对未完成，请稍后重试。'))
     } finally {
       saving.value = false
     }
@@ -156,9 +166,9 @@ export function useAgentConnections({ onConnected } = {}) {
     saving.value = true
     try {
       await api.cloud.agentPairingCancel(current.pairingId)
-      notice.value = '已取消配对。'
+      showNotice('已取消配对。')
     } catch (cause) {
-      error.value = messageOf(cause)
+      showError(messageOf(cause))
     } finally {
       saving.value = false
     }
@@ -167,20 +177,20 @@ export function useAgentConnections({ onConnected } = {}) {
   async function renameAgent(agent, name) {
     await api.cloud.agentRename(agent.agent_id, name)
     await refresh()
-    notice.value = '连接名称已更新。'
+    showNotice('连接名称已更新。')
   }
 
   async function updateAgent(agent, nextScopes) {
     const added = nextScopes.filter(scope => !agent.scopes?.includes(scope))
     await api.cloud.agentUpdate(agent.agent_id, { scopes: nextScopes })
     await refresh()
-    notice.value = added.length ? '访问权限已更新。新增权限需要重新配对后生效。' : '访问权限已更新。'
+    showNotice(added.length ? '访问权限已更新。新增权限需要重新配对后生效。' : '访问权限已更新。')
   }
 
   async function revokeAgent(agent) {
     await api.cloud.agentRevoke(agent.agent_id)
     await refresh()
-    notice.value = `已断开“${agent.display_name}”，其他助手不受影响。`
+    showNotice(`已断开“${agent.display_name}”，其他助手不受影响。`)
   }
 
   function useAgentScopes(agent) {

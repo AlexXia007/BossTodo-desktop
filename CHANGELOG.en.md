@@ -2,6 +2,11 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
+## [3.0.4] - 2026-12-27 · Stable
+
+- Connecting an assistant now opens a dialog with the full instructions, a copy button and a “Copied to clipboard, ready to paste” confirmation.
+- The waiting status moves above the assistant list and only one status message is shown at a time, so errors and success notices no longer stack.
+
 ## [3.0.3] - 2026-12-27 · Stable
 
 - Fix **Copy again** during pairing reporting incomplete instructions. Status polling no longer overwrites the one-time pairing instructions.

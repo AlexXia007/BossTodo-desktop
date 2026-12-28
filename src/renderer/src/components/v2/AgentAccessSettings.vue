@@ -9,6 +9,8 @@ const selectedId = ref('')
 const editName = ref('')
 const editScopes = ref([])
 const setupText = ref('')
+const copyModal = ref(false)
+const copyState = ref('')
 const {
   connection, agents, pairing, busy, saving, error, notice, scopes,
   refresh, startPairing, cancelPairing, copyPairing, renameAgent, updateAgent, revokeAgent, useAgentScopes
@@ -25,6 +27,34 @@ function manage(agent) {
   selectedId.value = agent.agent_id
   editName.value = agent.display_name || ''
   editScopes.value = [...(agent.scopes || [])]
+}
+
+function openCopyModal() {
+  if (!pairing.value?.setupInstructions) return
+  copyState.value = ''
+  copyModal.value = true
+}
+
+async function copyFromModal() {
+  copyState.value = await copyPairing() ? 'copied' : ''
+}
+
+function cancelFromModal() {
+  copyModal.value = false
+  void cancelPairing()
+}
+
+async function connectNew() {
+  prepareConnection()
+  try {
+    await startPairing()
+  } catch {
+    // The modal still lets the user copy the pairing instructions manually.
+  }
+  if (pairing.value?.status === 'pending') {
+    copyState.value = error.value ? '' : 'copied'
+    copyModal.value = true
+  }
 }
 
 async function run(action, fallback) {
@@ -60,7 +90,17 @@ function saveScopes() {
 function reconnect(agent) {
   useAgentScopes(agent)
   selectedId.value = ''
-  void startPairing({ agentId: agent.agent_id, reconnect: true })
+  void (async () => {
+    try {
+      await startPairing({ agentId: agent.agent_id, reconnect: true })
+    } catch {
+      // Keep the pairing panel and let the modal show the instructions.
+    }
+    if (pairing.value?.status === 'pending') {
+      copyState.value = error.value ? '' : 'copied'
+      copyModal.value = true
+    }
+  })()
 }
 
 function disconnect(agent) {
@@ -108,6 +148,18 @@ onBeforeUnmount(() => unsubscribe?.())
     <p v-if="busy" class="loading" role="status">正在读取连接状态…</p>
 
     <template v-if="connection">
+      <section v-if="pairing?.status === 'pending'" class="pairing-panel" aria-label="等待 AI 助手连接">
+        <div class="pairing-title"><LoaderCircle :size="19" /><h3>正在等待你的 AI 助手连接……</h3></div>
+        <p>配对有效期 10 分钟。把复制的指令发送给助手，连接成功后会自动出现在列表中。</p>
+        <div class="pairing-actions">
+          <button class="primary" :disabled="saving" @click="openCopyModal"><Copy :size="15" />查看并复制指令</button>
+          <button class="secondary" :disabled="saving" @click="cancelPairing">取消配对</button>
+        </div>
+      </section>
+      <section v-else-if="pairing?.status === 'consumed'" class="feedback success" role="status">
+        新的 AI 秘书已连接，现在可以开始交办事项。
+      </section>
+
       <div class="connection-list" aria-label="已连接的 AI 助手">
         <article v-for="agent in agents" :key="agent.agent_id" class="connection-row" :data-agent-id="agent.agent_id">
           <span class="assistant-icon"><Check :size="18" /></span>
@@ -122,21 +174,9 @@ onBeforeUnmount(() => unsubscribe?.())
         </div>
       </div>
 
-      <button v-if="!pairing" class="primary connect-button" :disabled="busy || saving" @click="prepareConnection(); startPairing()">
+      <button v-if="!pairing" class="primary connect-button" :disabled="busy || saving" @click="connectNew">
         <Plus :size="17" />连接新的 AI 助手
       </button>
-
-      <section v-if="pairing?.status === 'pending'" class="pairing-panel" aria-label="等待 AI 助手连接">
-        <div class="pairing-title"><LoaderCircle :size="19" /><h3>正在等待你的 AI 助手连接……</h3></div>
-        <p>配对有效期 10 分钟。把复制的指令发送给助手，连接成功后会自动出现在列表中。</p>
-        <div class="pairing-actions">
-          <button class="primary" :disabled="saving" @click="copyAgain"><Copy :size="15" />重新复制</button>
-          <button class="secondary" :disabled="saving" @click="cancelPairing">取消配对</button>
-        </div>
-      </section>
-      <section v-else-if="pairing?.status === 'consumed'" class="feedback success" role="status">
-        新的 AI 秘书已连接，现在可以开始交办事项。
-      </section>
 
       <section v-if="selected" class="manage-panel" aria-label="管理 AI 助手">
         <div class="manage-heading"><h3>管理“{{ selected.display_name }}”</h3><button class="icon-button" title="收起管理" @click="selectedId = ''">×</button></div>
@@ -163,6 +203,23 @@ onBeforeUnmount(() => unsubscribe?.())
         <summary>自动复制失败，手动复制配对指令</summary>
         <textarea :value="setupText" readonly rows="8" aria-label="配对指令" />
       </details>
+
+      <div v-if="copyModal && pairing?.setupInstructions" class="modal-backdrop" @click.self="copyModal = false">
+        <div class="copy-modal" role="dialog" aria-modal="true" aria-label="复制给 AI 助手">
+          <h3>复制给 AI 助手</h3>
+          <p>把下面的内容完整粘贴给 Codex、Claude Code、WorkBuddy 等助手，它会安装并完成连接。</p>
+          <textarea :value="pairing.setupInstructions" readonly rows="10" aria-label="接入指令" />
+          <p class="copy-hint" :class="{ ok: copyState === 'copied' }" role="status">
+            {{ copyState === 'copied' ? '已复制到剪贴板，可以直接粘贴。' : '点击「复制指令」，再粘贴给你的 AI 助手。' }}
+          </p>
+          <div class="modal-actions">
+            <button class="primary" :disabled="saving" @click="copyFromModal"><Copy :size="15" />复制指令</button>
+            <button class="secondary" @click="copyModal = false">关闭</button>
+            <button class="text-button" :disabled="saving" @click="cancelFromModal">取消配对</button>
+          </div>
+          <p class="modal-note">配对 10 分钟内有效，只能使用一次。关闭窗口后仍会继续等待连接。</p>
+        </div>
+      </div>
     </template>
     <button v-else-if="!busy" class="account-button" @click="$emit('sign-in')">先登录账号与同步</button>
   </section>
@@ -217,5 +274,14 @@ input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: #25
 .loading { color: #687486; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button:focus-visible, input:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 2px solid #568c76; outline-offset: 2px; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: rgba(15, 23, 42, .45); }
+.copy-modal { width: min(640px, 100%); max-height: 88vh; overflow: auto; padding: 22px 24px; box-sizing: border-box; border-radius: 12px; background: #fff; box-shadow: 0 18px 48px rgba(15, 23, 42, .25); }
+.copy-modal h3 { margin: 0 0 8px; font-size: 16px; }
+.copy-modal p { margin: 6px 0; color: #46586a; }
+.copy-modal textarea { width: 100%; margin: 12px 0 4px; padding: 10px; box-sizing: border-box; border: 1px solid #d3dce3; border-radius: 6px; font: 12px/1.5 Consolas, monospace; resize: vertical; }
+.copy-hint { font-size: 12px; color: #687486; }
+.copy-hint.ok { color: #256b55; font-weight: 600; }
+.modal-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.modal-note { font-size: 11px; color: #8a94a3; }
 @media (max-width: 620px) { .scope-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .connection-row { flex-wrap: wrap; } .connection-row > .secondary { margin-left: auto; } }
 </style>
