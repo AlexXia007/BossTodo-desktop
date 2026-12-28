@@ -48,4 +48,6 @@ for (const file of files) {
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert.equal(packageJson.dependencies['@bosstodo/sync-contract'], 'file:vendor/bosstodo-sync-contract-3.0.1.tgz');
+const compose = fs.readFileSync(path.join(root, 'docker-compose.server.yml'), 'utf8');
+assert(compose.includes('boss-todo-3.0.3/BossTodo-Skills-3.0.3.zip'), 'Cloud must advertise the current Skill package');
 console.log(JSON.stringify({ ok: true, files: files.length, required: required.length, contract: '3.0.1' }));
