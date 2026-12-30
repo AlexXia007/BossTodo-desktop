@@ -227,6 +227,30 @@ def add_issue(issues: list[str], label: str, detail: str) -> None:
     issues.append(f"{label}: {detail}")
 
 
+# The public Skill is standalone. Platform metadata added by sync tools (for
+# example SkillHub's x-easyai block) must not leak into the published entry.
+ALLOWED_FRONTMATTER_KEYS = {"name", "version", "description"}
+
+
+def check_frontmatter(root: Path, issues: list[str]) -> None:
+    match = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n", read_text(root / "SKILL.md"), re.S)
+    if not match:
+        add_issue(issues, "frontmatter", "SKILL.md 缺少 frontmatter")
+        return
+    keys = {
+        line.split(":", 1)[0].strip()
+        for line in match.group(1).splitlines()
+        if line.strip() and not line.startswith((" ", "\t"))
+    }
+    unexpected = sorted(keys - ALLOWED_FRONTMATTER_KEYS)
+    if unexpected:
+        add_issue(
+            issues,
+            "frontmatter",
+            f"SKILL.md frontmatter 含发布不需要的字段 {', '.join(unexpected)}；同步平台的元数据不得进入公开 Skill",
+        )
+
+
 def check_required_files(root: Path, issues: list[str]) -> list[Path]:
     existing: list[Path] = []
     for rel in REQUIRED_FILES:
@@ -366,6 +390,7 @@ def run(root: Path) -> dict[str, Any]:
     eval_count = check_evals(root, issues, warnings)
     check_secret_patterns([p for p in root.rglob("*") if p.is_file() and "冲突文件" not in p.name], issues)
     check_public_release(root, issues)
+    check_frontmatter(root, issues)
 
     return {
         "ok": not issues,
