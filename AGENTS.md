@@ -16,13 +16,13 @@
 能用脚本完成的步骤不手工重复；脚本放 tmp/release-publish，复制上一版改号即可。
 
 1. 登记范围：改动前先用 `D:\MyAgent\scripts\git\Invoke-TaskGit.ps1 -Phase start` 登记（分支 `bosstodo`、Scope、CheckPlan）；若改动已经在工作区，登记会被拒绝，这时改为密钥扫描后直接提交。
-2. 递增版本：运行 `bump-<版本>.cjs`，同步 `package.json`、`package-lock.json`、`cloud/.env.example`、`cloud/docker-compose.server.yml`、`scripts/verify-cloud-import.cjs` 里的 Skill 下载地址，以及 README 中英文的下载链接；把 CHANGELOG 中英文的“未发布”改为版本号和日期，并写 `release-notes-<版本>.md`。
+2. 递增版本：运行 `bump-<版本>.cjs`，同步 `package.json`、`package-lock.json`、`cloud/.env.example`、`cloud/docker-compose.server.yml`、`scripts/verify-cloud-import.cjs` 里的 Skill 下载地址，以及 README 中英文的下载链接；把 CHANGELOG 中英文的“未发布”改为版本号和日期，并写 `release-notes-<版本>.md`。Skill 包用固定顺序和时间戳打包，同一内容的 SHA-256 不变；门禁构建后若提示 `BOSSTODO_SKILLS_SHA256` 不一致，把门禁输出的哈希写入 `cloud/.env.example` 和 `cloud/docker-compose.server.yml` 再跑一次门禁，必须通过后才能发布。
 3. 校验：`node scripts/verify-release-version.cjs --baseline=<上一版>`、`node scripts/verify-cloud-import.cjs`、`node scripts/verify-bilingual-docs.cjs`、`npm test`。
 4. 构建门禁：`pwsh -NoProfile -File tmp/release-publish/verify-public-release-301.ps1`，产出安装包、Skill 包和 package-verification.json。
 5. 产物：复制到 `output/releases/<版本>/`，并在 `github-assets/` 里把安装包改名为 `BossTodo.Setup.<版本>.exe`。
 6. 提交推送：提交到 `bosstodo` 分支并推送；GitHub 连接被重置时用 DoH 查询 github.com 的地址并更新仓库本地 `http.curloptResolve` 后重试。
 7. GitHub Release：`gh release create boss-todo-<版本> --repo AlexXia007/BossTodo-desktop --target <完整提交 sha> --notes-file tmp/release-publish/release-notes-<版本>.md --latest <github-assets 下全部文件>`。
-8. 云端发布：复制 `publish_<上一版>.py` 为 `publish_<版本>.py`（改 VERSION、ROOT、release id 前缀），通过 `D:\MyAgent\scripts\Invoke-WithEnv.ps1` 加 `ACCOUNT_LOCALSSH21824414457P22ROOT_*` 环境变量运行；再运行 `update-skills-<版本>.py` 更新服务器 compose 的 Skill 地址并重建容器，验证 `https://ai.zhongcaowa.cn/bosstodo/.well-known/bosstodo` 指向新版本。
+8. 云端发布：复制 `publish_<上一版>.py` 为 `publish_<版本>.py`（改 VERSION、ROOT、release id 前缀），通过 `D:\MyAgent\scripts\Invoke-WithEnv.ps1` 加 `ACCOUNT_LOCALSSH21824414457P22ROOT_*` 环境变量运行；再运行 `update-skills-<版本>.py` 更新服务器 compose 的 Skill 地址，并用 `update-skills-hash-<版本>.py <哈希>` 同步服务器 compose 和 `.env.server` 里的 `BOSSTODO_SKILLS_SHA256`，重建容器后验证 `https://ai.zhongcaowa.cn/bosstodo/.well-known/bosstodo` 的下载地址和哈希都与本版 Skill 包一致。
 9. 本机安装：静默安装到 `D:\soft\BossTodo`，用 CDP 验证后关闭，再以正常方式启动。
 10. Skill：`skills/bosstodo` 的内容只在 MCP 合同或秘书流程变化时修改；每版都要重新打包并更新云端下载地址。
 11. 文档与报告：README 中英文、CHANGELOG 中英文、更新说明保持同一版本；界面改版的截图和 HTML 报告放 `output/reports/`。
