@@ -81,32 +81,25 @@
         </TaskChildrenEditor>
         <ScheduleEditor v-if="childScheduleTask" :task="childScheduleTask" @save="saveChildSchedule" @clear="clearChildSchedule" @close="childScheduleTask = null" />
 
-        <TaskDetailField class="collapsible-section" :icon="GitBranch" label="前置事项">
+        <TaskDetailField class="collapsible-section" :icon="GitBranch" label="前后事项">
           <button class="section-toggle" type="button" :aria-expanded="dependenciesOpen" @click="dependenciesOpen = !dependenciesOpen">
-            <span>前置事项</span>
-            <small v-if="draft.dependencyIds.length">{{ draft.dependencyIds.length }} 项</small>
+            <span>前后事项</span>
+            <small v-if="selectedDependencies.length || successors.length">前置 {{ selectedDependencies.length }} · 后置 {{ successors.length }}</small>
             <ChevronDown :size="16" :class="{ rotated: dependenciesOpen }" />
           </button>
           <div v-if="dependenciesOpen" class="section-content">
-            <div v-if="selectedDependencies.length" class="dependency-selected-list">
-              <div v-for="(dependency, index) in selectedDependencies" :key="dependency.id" class="dependency-selected-item">
-                <span class="dependency-index">前置 {{ index + 1 }}</span>
-                <span class="dependency-selected-title">{{ dependency.title }}</span>
-                <span class="dependency-selected-status">{{ dependency.statusLabel }}</span>
-                <button class="icon-button" type="button" title="移除前置事项" aria-label="移除前置事项" @click="removeDependency(dependency.id)"><X :size="14" /></button>
-              </div>
-            </div>
-            <p v-else class="section-empty">暂无前置事项</p>
-            <TaskRelationPicker
-              label="前置事项"
-              :options="dependencyOptions"
-              :selected-ids="draft.dependencyIds"
-              :creating="creatingDependency"
-              :error="dependencyError"
-              @add-existing="addDependency"
-              @remove-existing="removeDependency"
-              @create-many="createDependencies"
+            <TaskDependencyTimeline
+              :current="task"
+              :predecessors="selectedDependencies"
+              :successors="successors"
+              :busy="creatingDependency"
+              :readonly="task.isDeleted"
+              @link="linkDependency"
+              @unlink="unlinkDependency"
+              @create="createDependencyTask"
+              @open="openRelatedTask"
             />
+            <p v-if="dependencyError" class="dependency-error" role="alert">{{ dependencyError }}</p>
                <div v-if="task.isLocked" class="locked-hint">
                  <span>{{ task.lockInherited ? `上级事项「${task.lockSourceTitle}」尚未解锁，请先完成：` : '当前被锁定，请先完成：' }}</span>
                  <button v-for="blocking in task.blockingTasks" :key="blocking.id" type="button" class="blocking-link" @click="store.selectTask(blocking.id)">{{ blocking.title }}</button>
@@ -168,28 +161,48 @@
           <div v-if="pendingDangerAction" class="action-confirm" role="alertdialog" aria-live="polite">
             <div>
               <strong>{{ dangerActionLabel }}</strong>
-              <span>{{ pendingDangerAction === 'delete' ? '移入垃圾箱后仍可从垃圾箱恢复。' : '放弃后会从常用任务中移除，但不会删除记录。' }}</span>
+              <span>{{ dangerActionDetail }}</span>
             </div>
             <div class="action-confirm-buttons">
               <button class="text-button" type="button" @click="cancelDangerousAction">取消</button>
-              <button class="secondary-button danger" type="button" @click="confirmDangerousAction">确认{{ pendingDangerAction === 'delete' ? '移入垃圾箱' : '放弃' }}</button>
+              <button class="secondary-button danger" type="button" @click="confirmDangerousAction">永久删除</button>
             </div>
           </div>
+          <div v-else-if="task.isDeleted" class="detail-actions" data-testid="trash-actions">
+            <button class="secondary-button" type="button" @click="runAction('restore')"><RotateCcw :size="15" />恢复</button>
+            <button class="secondary-button danger" type="button" @click="requestDangerousAction('purge')"><Trash2 :size="15" />永久删除</button>
+          </div>
           <div v-else class="detail-actions">
-            <button v-if="task.status === 'todo' || task.status === 'paused'" class="secondary-button" type="button" :disabled="task.isLocked" @click="runAction('start')"><Play :size="15" />开始处理</button>
+            <button v-if="task.status === 'todo' || task.status === 'paused'" class="secondary-button" type="button" :disabled="task.isLocked" :title="task.isLocked ? '先完成前置事项' : ''" @click="runAction('start')"><Play :size="15" />开始</button>
             <button v-if="task.status === 'doing'" class="secondary-button" type="button" @click="runAction('pause')"><Pause :size="15" />暂停</button>
-            <button class="primary-button" type="button" :disabled="(task.isLocked && task.status !== 'done') || incompleteRequiredChildCount > 0" :title="incompleteRequiredChildCount ? `还有 ${incompleteRequiredChildCount} 个必要子任务未完成` : ''" :aria-label="completionLabel" @click="runAction(task.status === 'done' ? 'reopen' : 'complete')"><Check :size="15" />{{ completionLabel }}</button>
+            <button class="primary-button" type="button" :disabled="(task.isLocked && task.status !== 'done') || incompleteRequiredChildCount > 0" :title="completionHint" :aria-label="completionLabel" @click="runAction(task.status === 'done' ? 'reopen' : 'complete')"><Check :size="15" />{{ completionLabel }}</button>
+            <template v-if="task.status !== 'done'">
+              <div ref="snoozeWrap" class="more-actions">
+                <button class="secondary-button compact" type="button" aria-haspopup="menu" :aria-expanded="snoozeOpen" @click="toggleSnooze">稍后</button>
+                <div v-if="snoozeOpen" class="more-actions-menu snooze-menu" role="menu" aria-label="稍后提醒">
+                  <button v-for="option in snoozeOptions" :key="option.minutes" type="button" role="menuitem" @click="snooze(option.minutes)">{{ option.label }}</button>
+                  <label class="snooze-custom">
+                    <span>自定义</span>
+                    <input v-model="snoozeAt" type="datetime-local" @change="snoozeAt && snooze(null)" />
+                  </label>
+                </div>
+              </div>
+              <button class="secondary-button compact" type="button" @click="scheduleEditorOpen = true">改期</button>
+            </template>
             <div class="more-actions">
-              <button class="more-button" type="button" title="更多事项操作" aria-label="更多事项操作" aria-haspopup="menu" :aria-expanded="moreActionsOpen" @click="moreActionsOpen = !moreActionsOpen"><MoreHorizontal :size="16" /><span>更多</span></button>
+              <button class="more-button" type="button" title="更多事项操作" aria-label="更多事项操作" aria-haspopup="menu" :aria-expanded="moreActionsOpen" @click="toggleMoreActions"><MoreHorizontal :size="16" /><span>更多</span></button>
               <div v-if="moreActionsOpen" class="more-actions-menu" role="menu">
-                <button type="button" role="menuitem" @click="requestDangerousAction('abandon')"><CircleSlash2 :size="15" />放弃事项</button>
-                <button type="button" role="menuitem" class="danger" @click="requestDangerousAction('delete')"><Trash2 :size="15" />移入垃圾箱</button>
+                <button v-if="task.status !== 'done'" type="button" role="menuitem" @click="openFollowUp"><CheckCheck :size="15" />完成并添加后续</button>
+                <div class="menu-sep" />
+                <button type="button" role="menuitem" @click="runAction('abandon')"><CircleSlash2 :size="15" />放弃</button>
+                <button type="button" role="menuitem" class="danger" @click="runAction('delete')"><Trash2 :size="15" />删除</button>
               </div>
             </div>
           </div>
         </template>
       </footer>
     </template>
+    <FollowUpDialog v-if="followUpOpen" :task="task" @close="followUpOpen = false" @submit="submitFollowUp" />
   </aside>
 </template>
 
@@ -197,16 +210,21 @@
 import { eventDisplayText } from '@/composables/userAddress'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
-  Activity, CalendarClock, Check, ChevronDown, CircleSlash2, ChevronRight, GitBranch, List, PanelRight, Pause, Play,
-  MessageSquareText, MoreHorizontal, Send, Sparkles, Trash2, UserRound, UsersRound, X
+  Activity, CalendarClock, Check, CheckCheck, ChevronDown, CircleSlash2, ChevronRight, GitBranch, List, PanelRight, Pause, Play,
+  MessageSquareText, MoreHorizontal, RotateCcw, Send, Sparkles, Trash2, UserRound, UsersRound, X
 } from 'lucide-vue-next'
 import { useBossStore } from '@/store/bossStore'
+import { toPlain } from '@/utils/plain'
+import { ownerFields, ownerPatch } from '@/utils/task-owner'
+import { successorsOf } from '@/utils/task-dependencies'
 import DetailEditor from './DetailEditor.vue'
 import CompactTaskPicker from './CompactTaskPicker.vue'
 import TaskChildrenEditor from './TaskChildrenEditor.vue'
 import TaskDetailField from './TaskDetailField.vue'
 import TaskResultEditor from './TaskResultEditor.vue'
 import TaskRelationPicker from './TaskRelationPicker.vue'
+import TaskDependencyTimeline from './TaskDependencyTimeline.vue'
+import FollowUpDialog from './FollowUpDialog.vue'
 import ScheduleEditor from './ScheduleEditor.vue'
 import { detailDraftForTask } from '@/utils/detail-content'
 
@@ -220,6 +238,10 @@ const saveState = ref('')
 const saveFailed = ref(false)
 const actionError = ref('')
 const moreActionsOpen = ref(false)
+const snoozeOpen = ref(false)
+const snoozeWrap = ref(null)
+const snoozeAt = ref('')
+const followUpOpen = ref(false)
 const pendingDangerAction = ref('')
 const progressText = ref('')
 const reviewNote = ref('')
@@ -235,6 +257,13 @@ const creatingChildren = ref(false)
 const childError = ref('')
 const dependenciesOpen = ref(false)
 const progressOpen = ref(false)
+const snoozeOptions = [
+  { minutes: 5, label: '5 分钟后' },
+  { minutes: 10, label: '10 分钟后' },
+  { minutes: 30, label: '30 分钟后' },
+  { minutes: 60, label: '1 小时后' },
+  { minutes: 180, label: '3 小时后' }
+]
 const scheduleEditorOpen = ref(false)
 const childScheduleTask = ref(null)
 const contactOptions = computed(() => store.contacts.map(contact => ({
@@ -297,21 +326,19 @@ const incompleteRequiredChildCount = computed(() => store.tasks.filter((item) =>
   && item.isRequired
   && item.status !== 'done'
 ).length)
-const completionLabel = computed(() => {
-  if (props.task?.status === 'done') return '重新打开'
-  if (incompleteRequiredChildCount.value) return '等待子任务'
-  if (props.task?.acceptanceRequired) return '提交验收'
-  return '标记完成'
+const completionLabel = computed(() => (props.task?.status === 'done' ? '重新打开' : '完成'))
+const completionHint = computed(() => {
+  if (props.task?.status === 'done') return ''
+  if (incompleteRequiredChildCount.value) return `还有 ${incompleteRequiredChildCount.value} 个必要子任务未完成`
+  if (props.task?.acceptanceRequired) return '完成后提交验收'
+  return ''
 })
-const dangerActionLabel = computed(() => pendingDangerAction.value === 'delete' ? '移入垃圾箱' : '放弃事项')
-const dependencyOptions = computed(() => {
-  const currentId = props.task?.id
-  return store.tasks
-    .filter((item) => item.id !== currentId && !item.isDeleted && !descendantIds.value.has(item.id))
-    .filter((item) => !wouldCreateDependencyCycle(item.id))
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title, 'zh-CN'))
-    .map((item) => ({ ...item, statusLabel: taskStatusLabel(item), listName: listName(item.listId) }))
-})
+// 放弃和删除都可以从归档 / 垃圾箱找回或处理，所以直接执行；只有永久删除需要确认。
+const dangerActionLabel = computed(() => (pendingDangerAction.value === 'purge' ? '是否永久删除？' : ''))
+const dangerActionDetail = computed(() => (pendingDangerAction.value === 'purge' ? '删除后无法恢复，这项任务下的子任务也会一并删除。' : ''))
+const successors = computed(() => successorsOf(store.tasks, props.task?.id)
+  .filter((item) => !item.isDeleted)
+  .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title, 'zh-CN')))
 const childOptions = computed(() => store.tasks
   .filter((item) => item.id !== props.task?.id && !item.isDeleted && !item.isAbandoned)
   .filter((item) => !ancestorIds.value.has(item.id))
@@ -333,6 +360,8 @@ watch(() => props.task?.id, async (taskId) => {
   const changeVersion = ++taskChangeVersion
   const previousTaskId = displayedTaskId
   moreActionsOpen.value = false
+  snoozeOpen.value = false
+  followUpOpen.value = false
   pendingDangerAction.value = ''
   actionError.value = ''
   if (previousTaskId && previousTaskId !== taskId) {
@@ -360,7 +389,7 @@ watch(() => [props.task?.ownerType, props.task?.ownerContactId], () => {
   if (props.task?.id !== displayedTaskId || !lastSavedPayload || hydrating) return
   const keys = ['ownerType', 'ownerContactId']
   if (keys.some((key) => draft[key] !== lastSavedPayload[key])) return
-  const owner = taskOwnerFields(props.task)
+  const owner = ownerFields(props.task)
   Object.assign(lastSavedPayload, owner)
   lastSavedSignature = payloadSignature(lastSavedPayload)
   Object.assign(draft, owner)
@@ -374,9 +403,32 @@ watch(() => props.task?.listId, (listId) => {
 watch(() => draft.title, () => nextTick(resizeTitle))
 watch(() => JSON.stringify([draft, participantIds.value]), () => scheduleSave(false))
 onMounted(() => nextTick(resizeTitle))
+function toggleSnooze() {
+  snoozeOpen.value = !snoozeOpen.value
+  if (snoozeOpen.value) moreActionsOpen.value = false
+}
+function toggleMoreActions() {
+  moreActionsOpen.value = !moreActionsOpen.value
+  if (moreActionsOpen.value) snoozeOpen.value = false
+}
+// Clicking anywhere else closes the 稍后 options; opening 更多 closes them too, so the two menus never overlap.
+function onDocumentPointerDown(event) {
+  if (!snoozeOpen.value) return
+  if (snoozeWrap.value?.contains(event.target)) return
+  snoozeOpen.value = false
+}
+function onDocumentKeydown(event) {
+  if (event.key === 'Escape' && snoozeOpen.value) snoozeOpen.value = false
+}
+onMounted(() => {
+  window.addEventListener('mousedown', onDocumentPointerDown, true)
+  window.addEventListener('keydown', onDocumentKeydown)
+})
 onBeforeUnmount(() => {
   clearTimeout(saveTimer)
   void flushSave()
+  window.removeEventListener('mousedown', onDocumentPointerDown, true)
+  window.removeEventListener('keydown', onDocumentKeydown)
 })
 
 function emptyDraft() {
@@ -425,7 +477,7 @@ async function loadTask(taskId = props.task?.id) {
       remindAt: toLocalInput(item.remindAt)
     })),
     listId: full.listId,
-    ...taskOwnerFields(full),
+    ...ownerFields(full),
     expectedResult: full.expectedResult || '',
     dependencyIds: [...(full.dependencyIds || [])]
   })
@@ -436,7 +488,8 @@ async function loadTask(taskId = props.task?.id) {
     .map((item) => [item.ownerContactId, item])).values()]
   reviewOwnerType.value = possibleDeliverers.length === 1 ? 'contact' : 'boss'
   reviewOwnerContactId.value = possibleDeliverers.length === 1 ? possibleDeliverers[0].ownerContactId : null
-  dependenciesOpen.value = Boolean(full.isLocked)
+  dependenciesOpen.value = Boolean(full.isLocked) || Boolean(full.dependencyIds?.length)
+    || successorsOf(store.tasks, full.id).some((item) => !item.isDeleted)
   progressOpen.value = false
   scheduleEditorOpen.value = false
   childScheduleTask.value = null
@@ -542,14 +595,6 @@ function nextFiveMinuteSlot() {
   return value
 }
 
-function taskOwnerFields(task) {
-  return ownerPatch(task.ownerType === 'contact' && task.ownerContactId ? task.ownerContactId : 'boss')
-}
-function ownerPatch(id) {
-  return id === 'boss'
-    ? { ownerType: 'boss', ownerContactId: null }
-    : { ownerType: 'contact', ownerContactId: id }
-}
 function setOwner(id) {
   Object.assign(draft, ownerPatch(id))
   scheduleSave(true)
@@ -592,59 +637,73 @@ async function openContactCreator() {
   emit('open-contact-creator')
 }
 
-async function addDependency(taskId) {
-  if (draft.dependencyIds.includes(taskId)) return
-  draft.dependencyIds = [...draft.dependencyIds, taskId]
+async function linkDependency(side, taskId) {
+  if (!displayedTaskId || !taskId) return
   dependencyError.value = ''
-  await flushSave()
-}
-
-async function removeDependency(taskId) {
-  draft.dependencyIds = draft.dependencyIds.filter((id) => id !== taskId)
-  await flushSave()
-}
-
-function wouldCreateDependencyCycle(candidateId) {
-  const currentId = props.task?.id
-  if (!currentId || candidateId === currentId) return true
-  const visited = new Set()
-  const reachesCurrent = (taskId) => {
-    if (taskId === currentId) return true
-    if (visited.has(taskId)) return false
-    visited.add(taskId)
-    const task = taskById.value.get(taskId)
-    return (task?.dependencyIds || []).some(reachesCurrent)
-  }
-  return reachesCurrent(candidateId)
-}
-
-async function createDependencies(titles, onSuccess) {
-  if (!titles.length || !displayedTaskId || creatingDependency.value) return
   creatingDependency.value = true
-  dependencyError.value = ''
   try {
-    const createdIds = []
-    for (const input of titles) {
-      const created = await window.bosstodo.tasks.create({
-        ...input,
-        listId: draft.listId || 'inbox',
-        ownerType: 'boss',
-        dependencyIds: []
-      })
-      createdIds.push(created.id)
+    if (side === 'before') {
+      await window.bosstodo.tasks.update(displayedTaskId, { dependencyIds: [...new Set([...draft.dependencyIds, taskId])] })
+      await store.load()
+      await loadTask()
+    } else {
+      const target = store.tasks.find((item) => item.id === taskId)
+      await window.bosstodo.tasks.update(taskId, { dependencyIds: [...new Set([...(target?.dependencyIds || []), displayedTaskId])] })
+      await store.load()
     }
-    draft.dependencyIds = [...new Set([...draft.dependencyIds, ...createdIds])]
-    await flushSave()
-    await store.load()
-    onSuccess?.()
+    dependenciesOpen.value = true
   } catch (error) {
-    dependencyError.value = error.message || '前置事项创建失败'
-    onSuccess?.(error)
+    dependencyError.value = error.message || '关联事项失败'
   } finally {
     creatingDependency.value = false
   }
 }
 
+async function unlinkDependency(side, taskId) {
+  if (!displayedTaskId || !taskId) return
+  dependencyError.value = ''
+  creatingDependency.value = true
+  try {
+    if (side === 'before') {
+      draft.dependencyIds = draft.dependencyIds.filter((id) => id !== taskId)
+      await flushSave()
+    } else {
+      const target = store.tasks.find((item) => item.id === taskId)
+      await window.bosstodo.tasks.update(taskId, { dependencyIds: (target?.dependencyIds || []).filter((id) => id !== displayedTaskId) })
+      await store.load()
+    }
+  } catch (error) {
+    dependencyError.value = error.message || '移除关联失败'
+  } finally {
+    creatingDependency.value = false
+  }
+}
+
+async function createDependencyTask(side, input, done) {
+  if (!displayedTaskId || creatingDependency.value) return done(new Error('正在处理，请稍候'))
+  creatingDependency.value = true
+  dependencyError.value = ''
+  try {
+    const created = await window.bosstodo.tasks.create(toPlain({
+      ...input,
+      listId: draft.listId || 'inbox',
+      parentTaskId: props.task?.parentTaskId || null,
+      ...ownerPatch(props.task?.ownerType === 'contact' && props.task?.ownerContactId ? props.task.ownerContactId : 'boss'),
+      dependencyIds: side === 'after' ? [displayedTaskId] : []
+    }))
+    if (side === 'before') {
+      draft.dependencyIds = [...new Set([...draft.dependencyIds, created.id])]
+      await flushSave()
+    }
+    await store.load()
+    done()
+  } catch (error) {
+    dependencyError.value = error.message || '新建关联事项失败'
+    done(error)
+  } finally {
+    creatingDependency.value = false
+  }
+}
 function taskStatusLabel(item) {
   return ({
     todo: '待办中', doing: '进行中', paused: '已暂停', pending_review: '待验收', done: '已完成'
@@ -851,11 +910,18 @@ async function runAction(action) {
   actionError.value = ''
   try {
     if (!await flushSave()) return
-    if (action === 'delete') await window.bosstodo.tasks.delete(props.task.id)
-    else if (action === 'abandon') await window.bosstodo.tasks.abandon(props.task.id)
+    const taskId = props.task.id
+    if (action === 'delete') await window.bosstodo.tasks.delete(taskId)
+    else if (action === 'abandon') await window.bosstodo.tasks.abandon(taskId)
+    else if (action === 'restore') await window.bosstodo.tasks.restore(taskId)
+    else if (action === 'purge') await window.bosstodo.tasks.purge(taskId)
     else await window.bosstodo.tasks[action](props.task.id)
+    if (action === 'purge' && store.selectedTaskId === taskId) store.selectedTaskId = null
     await store.load()
     if (store.selectedTask) await loadTask()
+    if (action === 'delete') store.notify('已删除，可在垃圾箱恢复')
+    if (action === 'restore') store.notify('已从垃圾箱恢复')
+    if (action === 'purge') store.notify('已永久删除')
     moreActionsOpen.value = false
     pendingDangerAction.value = ''
   } catch (error) {
@@ -865,6 +931,7 @@ async function runAction(action) {
 
 function requestDangerousAction(action) {
   moreActionsOpen.value = false
+  snoozeOpen.value = false
   pendingDangerAction.value = action
   actionError.value = ''
 }
@@ -877,6 +944,93 @@ async function confirmDangerousAction() {
   const action = pendingDangerAction.value
   if (!action) return
   await runAction(action)
+}
+
+
+async function snooze(minutes) {
+  if (!props.task?.id) return
+  const remindAt = minutes
+    ? new Date(Date.now() + minutes * 60_000).toISOString()
+    : new Date(snoozeAt.value).toISOString()
+  if (!Number.isFinite(Date.parse(remindAt)) || Date.parse(remindAt) <= Date.now()) {
+    actionError.value = '请选择一个未来的提醒时间'
+    return
+  }
+  actionError.value = ''
+  try {
+    if (!await flushSave()) return
+    const current = await window.bosstodo.tasks.get(props.task.id)
+    const reminders = toPlain((current.reminders || [])
+      .filter((item) => item.status === 'scheduled')
+      .map((item) => ({
+        id: item.id, remindAt: item.remindAt, rule: item.rule || undefined, kind: item.kind || 'do',
+        message: item.message || '', reason: item.reason || '', nextAction: item.nextAction || '',
+        suggestedFollowups: item.suggestedFollowups || []
+      })))
+    reminders.push({
+      remindAt,
+      rule: { mode: 'absolute', remindAt },
+      kind: 'do',
+      message: '您让我稍后提醒这件事',
+      reason: '',
+      nextAction: '处理或确认该事项',
+      suggestedFollowups: []
+    })
+    await window.bosstodo.tasks.update(props.task.id, { reminders })
+    await store.load()
+    await loadTask()
+    snoozeOpen.value = false
+    snoozeAt.value = ''
+    store.notify(`已设置稍后提醒：${formatEventTime(remindAt)}`)
+  } catch (error) {
+    actionError.value = error.message || '设置提醒失败'
+  }
+}
+
+function openFollowUp() {
+  moreActionsOpen.value = false
+  followUpOpen.value = true
+}
+
+async function submitFollowUp(input, done) {
+  if (!props.task?.id) return done(new Error('未找到当前事项'))
+  try {
+    if (!await flushSave()) throw new Error('当前事项还有未保存的修改')
+    const current = await window.bosstodo.tasks.get(props.task.id)
+    if (current.status !== 'done') await window.bosstodo.tasks.complete(props.task.id)
+    const day = new Date(`${input.date}T00:00:00`)
+    let schedule = { scheduleMode: 'date', dueAt: day.toISOString(), startAt: null, endAt: null }
+    if (input.time) {
+      const [hours, minutes] = input.time.split(':').map(Number)
+      day.setHours(hours, minutes, 0, 0)
+      schedule = { scheduleMode: 'point', dueAt: day.toISOString(), startAt: null, endAt: null }
+    }
+    const created = await window.bosstodo.tasks.create(toPlain({
+      title: input.title,
+      ...schedule,
+      reminders: schedule.scheduleMode === 'point' ? [{ rule: { mode: 'relative', beforeMinutes: 0 } }] : [],
+      listId: current.listId,
+      parentTaskId: current.parentTaskId || null,
+      ...ownerPatch(input.ownerId),
+      dependencyIds: [props.task.id]
+    }))
+    await store.load()
+    followUpOpen.value = false
+    store.selectedTaskId = created.id
+    store.notify(`已完成，后续事项已添加到${followUpDateLabel(input.date)}`)
+    done()
+  } catch (error) {
+    done(error instanceof Error ? error : new Error(error.message || '添加后续事项失败'))
+  }
+}
+
+function followUpDateLabel(value) {
+  const today = new Date()
+  const target = new Date(`${value}T00:00:00`)
+  const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const delta = Math.round((target.getTime() - dayStart.getTime()) / 86400000)
+  return { 0: '今天', 1: '明天', 2: '后天' }[delta]
+    || new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' }).format(target)
 }
 
 async function review(accepted) {
@@ -1119,12 +1273,15 @@ defineExpose({ flushPending: flushSave })
 .review-footer input:focus-visible, .review-footer select:focus-visible { outline: 2px solid #6b93e8; outline-offset: 1px; }
 .review-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 2px; }
 .review-actions button { flex: 0 0 auto; min-width: 96px; white-space: nowrap; font-size: 13px; }
-.detail-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+.detail-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .primary-button, .secondary-button, .text-button, .icon-button, .more-button { border: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 5px; font-size: 12px; cursor: pointer; }
 .primary-button { min-height: 34px; padding: 0 12px; color: white; background: #376fe8; }
 .primary-button:hover { background: #2f62cf; }
 .primary-button:disabled { opacity: .45; }
 .secondary-button { min-height: 34px; padding: 0 11px; background: #edf1f5; color: #4b5563; }
+.secondary-button.compact { padding: 0 9px; }
+.secondary-button.danger { color: #b34b48; background: #fff1f0; }
+.secondary-button.danger:hover { background: #ffe4e2; }
 .text-button { width: max-content; min-height: 28px; color: #526071; background: transparent; padding: 0 4px; }
 .text-button:hover { color: #2f66d6; }
 .icon-button { width: 30px; height: 30px; background: transparent; color: #76808d; }
@@ -1133,9 +1290,19 @@ defineExpose({ flushPending: flushSave })
 .more-button { min-height: 34px; padding: 0 9px; background: #f4f6f8; color: #596575; }
 .more-button:hover, .more-button[aria-expanded='true'] { background: #eaf1ff; color: #245fce; }
 .more-actions-menu { position: absolute; right: 0; bottom: calc(100% + 7px); z-index: 20; width: 164px; padding: 5px; border: 1px solid #dce3ed; border-radius: 7px; background: #fff; box-shadow: 0 12px 28px rgba(28,40,58,.16); }
+.more-actions-menu.snooze-menu { width: 176px; }
 .more-actions-menu button { width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: #4c5664; display: flex; align-items: center; gap: 8px; text-align: left; font-size: 12px; cursor: pointer; }
+.more-actions-menu button.has-sub { display: grid; grid-template-columns: 18px minmax(0, 1fr) 14px; }
+.more-actions-menu button.has-sub.open { background: #eef4ff; color: #245fce; }
 .more-actions-menu button:hover { background: #f3f6fb; color: #245fce; }
 .more-actions-menu button.danger:hover { background: #fff1f0; color: #b42318; }
+.more-actions-menu .menu-sep { height: 1px; margin: 4px 2px; background: #e6ebf1; }
+.list-submenu { margin: 2px 0 2px 26px; display: grid; gap: 1px; max-height: 180px; overflow-y: auto; }
+.list-submenu button { min-height: 28px; font-size: 11px; }
+.list-submenu button.current { color: #245fce; }
+.list-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.snooze-custom { display: grid; gap: 4px; padding: 6px 8px 2px; color: #727b88; font-size: 11px; }
+.snooze-custom input { height: 30px; padding: 0 6px; border: 1px solid #dfe3e8; border-radius: 5px; background: #fff; color: #303640; font: inherit; font-size: 11px; }
 .action-confirm { position: absolute; right: 14px; bottom: calc(100% + 7px); z-index: 21; width: min(300px, calc(100% - 28px)); padding: 10px 11px; border: 1px solid #e4c7c4; border-radius: 7px; background: #fffafa; box-shadow: 0 12px 28px rgba(56,35,35,.14); display: flex; align-items: flex-start; gap: 12px; }
 .action-confirm > div:first-child { min-width: 0; display: grid; gap: 3px; }
 .action-confirm strong { color: #6e3633; font-size: 12px; }

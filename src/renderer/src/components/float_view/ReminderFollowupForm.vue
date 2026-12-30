@@ -46,6 +46,19 @@
       <label class="field"><span>新情况</span><textarea autofocus :disabled="busy" :value="draft.note || ''" rows="3"
         placeholder="例如，客户调整了范围，需要重新安排" @input="patch({ note: $event.target.value })" /></label>
     </template>
+    <template v-else-if="step === 'reschedule'">
+      <div class="form-head"><h2>改到什么时候？</h2><p>事项时间一起调整，提醒按新时间重新计算。</p></div>
+      <div class="time-options reschedule-options">
+        <button v-for="option in rescheduleOptions" :key="option.label" type="button" :disabled="busy"
+          @click="pickReschedule(option)">{{ option.label }}</button>
+      </div>
+      <div class="reschedule-fields">
+        <label class="field"><span>日期</span><input type="date" :disabled="busy" :value="draft.date || todayInput"
+          @input="patch({ date: $event.target.value })" /></label>
+        <label class="field"><span>时间（可选）</span><input type="time" :disabled="busy" :value="draft.time || ''"
+          @input="patch({ time: $event.target.value })" /></label>
+      </div>
+    </template>
     <template v-else-if="step === 'skip'">
       <div class="form-head"><h2>结束本次提醒？</h2><p>本次不再提醒。任务和其他已安排的提醒会保留。</p></div>
       <label class="confirm-line"><input type="checkbox" :disabled="busy" :checked="draft.confirmSkip === true"
@@ -68,12 +81,29 @@ const props = defineProps({ step: { type: String, required: true }, action: { ty
 const emit = defineEmits(['update:draft', 'submit', 'cancel'])
 const localError = ref('')
 const options = computed(() => defaultFollowupOptions(props.reminder))
+const todayInput = new Date().toLocaleDateString('sv-SE')
+const rescheduleOptions = computed(() => {
+  const day = (offset) => {
+    const value = new Date()
+    value.setDate(value.getDate() + offset)
+    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
+  }
+  return [
+    { label: '今天稍后', date: day(0), time: '' },
+    { label: '明天', date: day(1), time: '' },
+    { label: '后天', date: day(2), time: '' }
+  ]
+})
 const primaryOptions = computed(() => options.value.slice(0, 4))
 const extraOptions = computed(() => options.value.slice(4))
 const followupTitle = computed(() => props.action === 'asked_waiting' ? '什么时候再看回复？'
   : props.action === 'continue_waiting' ? '等到什么时候再提醒？' : '什么时候再提醒？')
-const submitLabel = computed(() => ({ reject: '退回修改', feedback: '保存新情况', skip: '结束本次提醒' }[props.step] || '保存'))
+const submitLabel = computed(() => ({ reject: '退回修改', reschedule: '确认改期', feedback: '保存新情况', skip: '不再提醒' }[props.step] || '保存'))
 function patch(value) { localError.value = ''; emit('update:draft', value) }
+function pickReschedule(option) {
+  patch({ date: option.date, time: '' })
+  emit('submit', { schedule: { date: option.date, time: '' } })
+}
 function selectQuickOption(option) {
   const value = { followupAt: option.minutes ? new Date(Date.now() + option.minutes * 60_000).toISOString() : option.remindAt }
   patch(value)
@@ -86,6 +116,15 @@ function setDate(key, event) {
 }
 function submit(overrides = {}) {
   const value = { ...props.draft, ...overrides }
+  if (props.step === 'reschedule') {
+    value.date = value.date || todayInput
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value.date || '')) { localError.value = '请选择日期。'; return }
+    const target = new Date(value.time ? `${value.date}T${value.time}` : `${value.date}T23:59:59`)
+    if (!(target.getTime() > Date.now())) { localError.value = '请选择今天之后的时间。'; return }
+    localError.value = ''
+    emit('submit', { schedule: { date: value.date, time: value.time || '' } })
+    return
+  }
   if (props.step === 'followup' && !(Date.parse(value.followupAt) > Date.now())) {
     localError.value = '请选择一个未来时间。'; return
   }
@@ -127,6 +166,10 @@ textarea::placeholder { color: #8390a2; font-size: 13px; }
 .secondary:hover:not(:disabled) { background: #f3f6fc; }
 .custom-submit { margin-top: 10px; width: 100%; }
 .reply-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.reschedule-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.reschedule-options button { font-size: 13px; }
+.reschedule-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+input[type=date], input[type=time] { width: 100%; box-sizing: border-box; min-height: 42px; padding: 8px 10px; border: 1px solid #d7e0ed; border-radius: 8px; color: #253247; background: #fff; font-size: 14px; color-scheme: light; }
 .form-hint { margin-top: -8px; }
 .confirm-line { min-height: 44px; display: flex; align-items: center; gap: 8px; color: #475b76; font-size: 13px; }
 .confirm-line input { width: 16px; height: 16px; accent-color: #3569cf; }

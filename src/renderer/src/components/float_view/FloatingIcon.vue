@@ -11,7 +11,7 @@
     <button class="mini-more" type="button" title="退出迷你" @mousedown.stop @click.stop="exitMini"><X :size="14" /></button>
   </div>
   <button v-else ref="icon" class="floating-icon" :class="{ dragging }" @mousedown="start" @click.stop="handleClick" @dblclick.stop.prevent="openTaskManager">
-    <span>B</span><small v-if="count">{{ count > 99 ? '99+' : count }}</small>
+    <img class="floating-mark" src="/icon-3.png" alt="" draggable="false"><small v-if="count">{{ count > 99 ? '99+' : count }}</small>
   </button>
 </template>
 
@@ -88,9 +88,12 @@ function start(event) {
 </script>
 
 <style scoped>
-.floating-icon { pointer-events: auto !important; -webkit-app-region: no-drag; width: calc(100% - 4px); height: calc(100% - 4px); margin: 2px; border: 2px solid rgba(255,255,255,.96); outline: 1px solid rgba(28,62,130,.65); border-radius: 12px; background: #376fe8 !important; color: #fff !important; box-shadow: 0 7px 20px rgba(28,62,130,.42), 0 0 0 1px rgba(255,255,255,.3); display: grid; place-items: center; position: relative; opacity: 1 !important; }
-.floating-icon span { font-size: 18px; font-weight: 800; text-shadow: 0 1px 2px rgba(20,45,100,.35); }
-.floating-icon small { position: absolute; right: -4px; top: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #c84945; color: white; display: grid; place-items: center; font-size: 9px; }
+/* The square logo fills the entry and wears a white ring that hugs its edges.
+   The count badge is an overlay pinned to the window corner, so it never takes
+   space away from the logo. */
+.floating-icon { pointer-events: auto !important; -webkit-app-region: no-drag; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: #fff !important; color: #fff !important; display: grid; place-items: center; position: relative; opacity: 1 !important; }
+.floating-icon img { width: calc(100% - 5px); height: calc(100% - 5px); display: block; border-radius: 26%; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.floating-icon small { position: absolute; right: 0; top: 0; z-index: 1; box-sizing: border-box; min-width: 17px; height: 17px; padding: 0 4px; border: 1.5px solid #fff; border-radius: 9px; background: #d9483f; color: #fff; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(16,24,48,.28); }
 .mini-timer { cursor: grab; user-select: none; }
 .mini-timer.dragging { cursor: grabbing; }
 .mini-timer { pointer-events: auto; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0 8px 0 6px; border-radius: 14px; background: #f4f6f8; color: #2d3642; box-shadow: 0 10px 24px rgba(28,40,58,.18); display: grid; grid-template-columns: 36px minmax(0, 1fr) 28px; align-items: center; gap: 6px; overflow: hidden; }

@@ -10,3 +10,19 @@
 - 默认云服务规则：正式构建默认使用 `https://ai.zhongcaowa.cn/bosstodo`；开发构建默认使用 `http://127.0.0.1:14318/bosstodo`。`15432` 是本地 PostgreSQL 端口，只能写在开发提示中，不能作为登录地址。开发端口和部署路径通过 `BOSSTODO_CLOUD_PORT`、`BOSSTODO_CLOUD_PATH` 或 `BOSSTODO_CLOUD_ORIGIN` 配置。
 - 云服务位于 `cloud/`，与线上服务使用同一套代码。修改前先读 `cloud/AGENTS.md` 和 `cloud/README.md`；桌面安装包不得打包云服务代码，云服务不得包含生产凭据。
 - 临时验证、构建报告放 tmp/ 或 output/；不提交 node_modules、数据库和安装产物。
+
+## 发版清单（每次推送或发版都按此执行）
+
+能用脚本完成的步骤不手工重复；脚本放 tmp/release-publish，复制上一版改号即可。
+
+1. 登记范围：改动前先用 `D:\MyAgent\scripts\git\Invoke-TaskGit.ps1 -Phase start` 登记（分支 `bosstodo`、Scope、CheckPlan）；若改动已经在工作区，登记会被拒绝，这时改为密钥扫描后直接提交。
+2. 递增版本：运行 `bump-<版本>.cjs`，同步 `package.json`、`package-lock.json`、`cloud/.env.example`、`cloud/docker-compose.server.yml`、`scripts/verify-cloud-import.cjs` 里的 Skill 下载地址，以及 README 中英文的下载链接；把 CHANGELOG 中英文的“未发布”改为版本号和日期，并写 `release-notes-<版本>.md`。
+3. 校验：`node scripts/verify-release-version.cjs --baseline=<上一版>`、`node scripts/verify-cloud-import.cjs`、`node scripts/verify-bilingual-docs.cjs`、`npm test`。
+4. 构建门禁：`pwsh -NoProfile -File tmp/release-publish/verify-public-release-301.ps1`，产出安装包、Skill 包和 package-verification.json。
+5. 产物：复制到 `output/releases/<版本>/`，并在 `github-assets/` 里把安装包改名为 `BossTodo.Setup.<版本>.exe`。
+6. 提交推送：提交到 `bosstodo` 分支并推送；GitHub 连接被重置时用 DoH 查询 github.com 的地址并更新仓库本地 `http.curloptResolve` 后重试。
+7. GitHub Release：`gh release create boss-todo-<版本> --repo AlexXia007/BossTodo-desktop --target <完整提交 sha> --notes-file tmp/release-publish/release-notes-<版本>.md --latest <github-assets 下全部文件>`。
+8. 云端发布：复制 `publish_<上一版>.py` 为 `publish_<版本>.py`（改 VERSION、ROOT、release id 前缀），通过 `D:\MyAgent\scripts\Invoke-WithEnv.ps1` 加 `ACCOUNT_LOCALSSH21824414457P22ROOT_*` 环境变量运行；再运行 `update-skills-<版本>.py` 更新服务器 compose 的 Skill 地址并重建容器，验证 `https://ai.zhongcaowa.cn/bosstodo/.well-known/bosstodo` 指向新版本。
+9. 本机安装：静默安装到 `D:\soft\BossTodo`，用 CDP 验证后关闭，再以正常方式启动。
+10. Skill：`skills/bosstodo` 的内容只在 MCP 合同或秘书流程变化时修改；每版都要重新打包并更新云端下载地址。
+11. 文档与报告：README 中英文、CHANGELOG 中英文、更新说明保持同一版本；界面改版的截图和 HTML 报告放 `output/reports/`。

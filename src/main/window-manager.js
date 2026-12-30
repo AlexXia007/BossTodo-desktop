@@ -257,6 +257,9 @@ class WindowManager {
     if (x + width > display.workArea.x + display.workArea.width) x = floatingBounds.x - width - 10;
     let y = Math.min(floatingBounds.y, display.workArea.y + display.workArea.height - height);
     y = Math.max(y, display.workArea.y);
+    // The reminder popup is sized by its content. A thick frame adds invisible resize borders
+    // and Windows snap-to-edge resizing, which made the popup "grow" while it was dragged.
+    const reminderOnly = options.mode === 'reminder';
     this.taskPanelWindow = new BrowserWindow({
       width,
       height,
@@ -268,10 +271,15 @@ class WindowManager {
       show: false,
       alwaysOnTop: true,
       skipTaskbar: true,
-      resizable: true,
+      resizable: !reminderOnly,
+      maximizable: false,
+      thickFrame: !reminderOnly,
       backgroundColor: options.mode === 'reminder' ? '#FFFFFF' : '#1D2025',
       webPreferences: this.webPreferences()
     });
+    // Never derive the width from getBounds() again: on fractional Windows scaling the
+    // read-back value is rounded and writing it back ratchets the window wider on every fit.
+    this.taskPanelWidth = width;
     const route = `task-panel?mode=${encodeURIComponent(options.mode || 'tasks')}`;
     this.loadRoute(this.taskPanelWindow, route).catch(console.error);
     this.taskPanelWindow.once('ready-to-show', () => {
@@ -312,7 +320,11 @@ class WindowManager {
     const [minWidth, previousMin] = win.getMinimumSize();
     if (previousMin !== minHeight) win.setMinimumSize(minWidth, minHeight);
     const y = Math.max(work.y, Math.min(bounds.y, work.y + work.height - height));
-    if (height !== bounds.height || y !== bounds.y) win.setBounds({ ...bounds, height, y });
+    const width = Math.min(this.taskPanelWidth || bounds.width, work.width - 16);
+    const x = Math.max(work.x, Math.min(bounds.x, work.x + work.width - width));
+    if (height !== bounds.height || y !== bounds.y || width !== bounds.width) {
+      win.setBounds({ x, y, width, height });
+    }
   }
 
   setPanelPinned(pinned) {
@@ -329,21 +341,27 @@ class WindowManager {
     this.tray = new Tray(image.resize({ width: 16, height: 16 }));
     this.tray.setToolTip('BossTodo');
     this.updateTrayMenu().catch(console.error);
-    // 延迟单击菜单，给系统托盘的双击事件留出判定窗口。
-    // 直接在 click 中弹菜单会吞掉第二次点击，导致双击无法打开任务管理。
+    // 单击弹菜单前先等满系统双击间隔。直接弹菜单会吞掉稍慢的第二下点击，双击就失效了。
+    const doubleClickWindow = process.platform === 'win32' ? 500 : 220;
     let clickTimer = null;
     this.tray.on('click', () => {
       clearTimeout(clickTimer);
       clickTimer = setTimeout(() => {
         clickTimer = null;
         this.tray?.popUpContextMenu();
-      }, 220);
+      }, doubleClickWindow);
     });
-    // 单击保留菜单；双击是明确的快捷入口，直接打开任务管理。
+    // 右键直接弹菜单，不用等双击判定。
+    this.tray.on('right-click', () => {
+      clearTimeout(clickTimer);
+      clickTimer = null;
+      this.tray?.popUpContextMenu();
+    });
+    // 双击把任务管理窗口显示到前台，不改变窗口里当前的筛选。
     this.tray.on('double-click', () => {
       clearTimeout(clickTimer);
       clickTimer = null;
-      this.createTaskManagerWindow({ timeFilter: 'today' });
+      this.createTaskManagerWindow();
     });
   }
 
@@ -355,13 +373,13 @@ class WindowManager {
       count = snapshot?.counts?.today || 0;
     } catch {}
     const visible = this.configStore.get('floatingIcon.visible', true);
+    // 菜单顺序固定：打开任务管理 → 悬浮入口 → 设置 → 退出。
     this.tray.setContextMenu(Menu.buildFromTemplate([
+      { label: count ? `打开任务管理（今天 ${count}）` : '打开任务管理', click: () => this.createTaskManagerWindow({ timeFilter: 'today' }) },
       { label: visible ? '隐藏悬浮入口' : '显示悬浮入口', click: () => {
         this.updateConfig('floatingIcon.visible', !visible);
         this.updateTrayMenu().catch(console.error);
       } },
-      { type: 'separator' },
-      { label: count ? `任务管理（今天 ${count}）` : '任务管理', click: () => this.createTaskManagerWindow({ timeFilter: 'today' }) },
       { label: '设置', click: () => this.createSettingsWindow() },
       { type: 'separator' },
       { label: '退出 BossTodo', click: () => this.quit() }
@@ -446,9 +464,8 @@ class WindowManager {
   }
 
   getCurrentAppIcon() {
-    const candidates = ['resources/icon-3.png', 'resources/icon.png'];
-    const file = candidates.map((item) => this.resolveResource(item)).find((item) => fs.existsSync(item));
-    return file ? nativeImage.createFromPath(file) : null;
+    const file = this.resolveResource('resources/icon-3.png');
+    return fs.existsSync(file) ? nativeImage.createFromPath(file) : null;
   }
 
   getConfig() {

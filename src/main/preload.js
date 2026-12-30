@@ -86,7 +86,9 @@ const api = {
     review: (id, input) => ipcRenderer.invoke('bosstodo:task:review', id, input),
     progress: (id, input) => ipcRenderer.invoke('bosstodo:task:progress', id, input),
     abandon: (id, note = '') => ipcRenderer.invoke('bosstodo:task:abandon', id, note),
-    delete: (id) => ipcRenderer.invoke('bosstodo:task:delete', id)
+    delete: (id) => ipcRenderer.invoke('bosstodo:task:delete', id),
+    restore: (id) => ipcRenderer.invoke('bosstodo:task:restore', id),
+    purge: (id) => ipcRenderer.invoke('bosstodo:task:purge', id)
   },
   workbench: () => ipcRenderer.invoke('bosstodo:workbench'),
   contacts: {
@@ -97,7 +99,8 @@ const api = {
   lists: {
     list: () => ipcRenderer.invoke('bosstodo:lists:list'),
     save: (input) => ipcRenderer.invoke('bosstodo:lists:save', input),
-    delete: (id) => ipcRenderer.invoke('bosstodo:lists:delete', id)
+    delete: (id) => ipcRenderer.invoke('bosstodo:lists:delete', id),
+    reorder: (orderedIds) => ipcRenderer.invoke('bosstodo:lists:reorder', orderedIds)
   },
   reminders: {
     deliveryState: () => ipcRenderer.invoke('bosstodo:reminder:delivery-state'),

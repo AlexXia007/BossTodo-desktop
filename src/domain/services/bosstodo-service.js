@@ -92,6 +92,29 @@ function scheduleDeltaMs(previousTask = {}, nextTask = {}) {
   return nextAnchor.getTime() - previousAnchor.getTime();
 }
 
+// Reminder popup "改期": a date keeps the task's existing time of day; a date with a time
+// sets a concrete point (or a range that keeps the original duration).
+function rescheduleReminderPatch(task = {}, schedule = {}) {
+  const day = String(schedule.date || '').trim();
+  const time = String(schedule.time || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return {};
+  if (!time) return schedulePatchForDate(task, new Date(`${day}T00:00:00`).toISOString());
+  const match = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!match) return {};
+  const start = new Date(`${day}T00:00:00`);
+  start.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  if (Number.isNaN(start.getTime())) return {};
+  const startAt = start.toISOString();
+  if (task.scheduleMode === 'range' && task.startAt && task.endAt) {
+    const duration = new Date(task.endAt).getTime() - new Date(task.startAt).getTime();
+    return {
+      scheduleMode: 'range', dueAt: startAt, startAt,
+      endAt: new Date(start.getTime() + (duration > 0 ? duration : 60 * 60_000)).toISOString()
+    };
+  }
+  return { scheduleMode: 'point', dueAt: startAt, startAt: null, endAt: null };
+}
+
 function shiftAbsoluteReminder(reminder = {}, deltaMs = 0) {
   const rule = normalizeReminderRule(reminder.rule);
   if (!deltaMs || rule?.mode !== 'absolute' || !reminder.remindAt) return reminder;
@@ -994,6 +1017,27 @@ class BossTodoService {
     return this.getSnapshot({ includeDeleted: true });
   }
 
+  async restoreTask(id) {
+    const tasks = await this.repository.listTasks({ includeDeleted: true });
+    if (!tasks.some((task) => task.id === id)) throw new Error('事项不存在');
+    if (!tasks.find((task) => task.id === id).isDeleted) return this.getSnapshot();
+    // Restoring a parent brings its whole subtree back; a child can also be restored on its own.
+    const ids = this.subtreeIds(tasks, id);
+    for (const taskId of ids) await this.repository.updateTask(taskId, { isDeleted: false });
+    await this.repository.reopenRemindersClosedByDeletion(ids);
+    await this.repository.appendEvent(id, 'restored', '从垃圾箱恢复');
+    return this.getSnapshot();
+  }
+
+  async permanentlyDeleteTask(id) {
+    const tasks = await this.repository.listTasks({ includeDeleted: true });
+    const target = tasks.find((task) => task.id === id);
+    if (!target) throw new Error('事项不存在');
+    if (!target.isDeleted) throw new Error('请先把事项移入垃圾箱，再永久删除');
+    await this.repository.permanentlyDeleteTasks(this.subtreeIds(tasks, id));
+    return this.getSnapshot({ includeDeleted: true });
+  }
+
   subtreeIds(tasks, rootId) {
     const result = [rootId];
     for (let index = 0; index < result.length; index += 1) {
@@ -1024,9 +1068,13 @@ class BossTodoService {
     const supportedActions = new Set([
       'snooze', 'defer', 'asked_waiting', 'continue_waiting', 'skip_without_followup',
       'complete', 'result_received', 'reply_received', 'record_feedback', 'meeting_ready',
-      'start', 'open_task', 'abandon', 'accept', 'reject', 'not_followed', 'not_handled'
+      'start', 'open_task', 'abandon', 'accept', 'reject', 'not_followed', 'not_handled', 'reschedule'
     ]);
     if (!supportedActions.has(action)) throw new Error(`未知提醒动作：${action}`);
+    if (action === 'reschedule') {
+      options.schedulePatch = rescheduleReminderPatch(task, options.schedule);
+      if (!iso(options.schedulePatch.dueAt || options.schedulePatch.startAt)) throw new Error('请先选择新的时间');
+    }
 
     if (action === 'open_task') {
       return { ok: true, resolved: false, action, taskId: task.id, receipt: `已打开「${task.title}」，这条提醒仍为待处理。` };
@@ -1054,8 +1102,27 @@ class BossTodoService {
     }
 
     let nextReminderId = null;
+    let nextReminderAt = null;
     let receipt = '已经记下。';
     await this.repository.transaction(async () => {
+      if (action === 'reschedule') {
+        // Move the task first so relative reminders follow the new time, then let this
+        // reminder fire again at its new occurrence instead of staying delivered.
+        const updated = await this.updateTask(task.id, options.schedulePatch);
+        const moved = materializeReminders(updated, [reminder])[0];
+        const nextRemindAt = iso(moved?.remindAt || options.schedulePatch.dueAt || options.schedulePatch.startAt);
+        await this.repository.updateReminder(reminderId, {
+          remindAt: nextRemindAt, status: 'scheduled', firedAt: null, resolvedAt: null,
+          resolvedAction: null, resolutionNote: '', interactionState: {}
+        });
+        await this.repository.relocateReminderDelivery(reminderId, 'fired', nextRemindAt);
+        await this.repository.appendEvent(task.id, 'reminder_rescheduled', `改期到${zhDateTime(nextRemindAt)}`, { reminderId, nextRemindAt });
+        nextReminderId = reminderId;
+        nextReminderAt = nextRemindAt;
+        receipt = `已改到${zhDateTime(nextRemindAt)}，到时提醒您。`;
+        return;
+      }
+
       if (action === 'snooze' || action === 'defer') {
         await this.repository.updateReminder(reminderId, {
           remindAt: followupAt,
@@ -1164,7 +1231,10 @@ class BossTodoService {
         receipt = '已记录本次未处理；如需继续，请重新设置提醒。';
       }
     });
-    return { ok: true, resolved: !['snooze', 'defer'].includes(action), action, taskId: task.id, nextReminderId, receipt };
+    return {
+      ok: true, resolved: !['snooze', 'defer', 'reschedule'].includes(action), action,
+      taskId: task.id, nextReminderId, nextReminderAt, receipt
+    };
   }
 
   async getWorkbench() {
@@ -1296,7 +1366,7 @@ for (const name of [
   'rescheduleOverdueTasksToToday',
   'pauseTask', 'advanceRecurringTask', 'completeTask', 'refreshParentReviewState', 'reviewTask',
   'reopenTask', 'abandonTask', 'deleteTask', 'addProgress', 'saveReminderDraft', 'resolveReminder',
-  'saveContact', 'deleteContact'
+  'saveContact', 'deleteContact', 'restoreTask', 'permanentlyDeleteTask'
 ]) {
   const original = BossTodoService.prototype[name];
   BossTodoService.prototype[name] = function (...args) {

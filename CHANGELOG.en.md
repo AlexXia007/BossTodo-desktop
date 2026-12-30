@@ -2,6 +2,25 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
+## [3.0.5] - 2026-12-30 · Stable
+
+- The sidebar "Lists" section collapses from a chevron on the right like "Archive", and the add button sits right after the "Lists" label; groups can be reordered by press-and-hold and dragging up or down (Inbox stays first); new groups automatically get colours in red, orange, yellow, green, cyan, blue, purple order, then further hue sets.
+- The top-right sort button now reads "Sort" and opens the Group and Sort options; the view switch reads "Tasks / List / Gantt" in that order.
+- The floating entry now shows the square logo with a white ring that hugs its edges. The logo stays square and centred instead of being squeezed into a tall shape, and the count badge floats at the top-right corner without taking space from the logo.
+- The reminder centre list now uses the light theme: the heavy dark separators between rows are gone, and hovering a row highlights it with a light tint and a clear title.
+- The sort button at the top right of the task list is now "Group & sort": group by time or by list (sections follow the sidebar lists); the "All" view now also splits by date, with unscheduled tasks in a "To schedule" section; sort by time ascending or descending only ("Default order" is gone), and both choices are remembered.
+- While a focus session runs, the "Pomodoro" icon on the left rail shows a thin ring for the remaining time with a small dot at its end that ticks once per second; the dot holds when paused, the ring hides when no session is active, and the tooltip includes the remaining time.
+- The task detail footer keeps only "Start" and "Complete" as primary actions, shows "Pause" while doing and "Reopen" when done; "Later" and "Reschedule" are secondary (the options close when you click elsewhere), and the "More" menu holds "Complete and add follow-up", "Abandon" and "Delete"; Abandon moves the task straight to Abandoned and Delete straight to the trash without a confirmation, while only "Delete permanently" inside the trash asks first.
+- "Complete and add follow-up" completes the current item and creates a follow-up that depends on it, defaults to today, inherits the list and assignee, and lets you change the assignee.
+- Predecessors and successors are now a timeline: the current task sits in the middle, predecessors above and successors below, with add buttons at the top and bottom, search or create, and expandable details.
+- The board context menu is ordered by how often actions are used: Pin / Start focus / Assign → Add subtask / Add predecessor or successor → Duplicate / Copy link → Abandon / Delete; "Add subtask" merges creating and linking existing tasks.
+- The "Assign to" popover filters instantly by organization relationship (Internal / External), company and department, keeps "Me" first, and offers "New contact" when a search finds nothing.
+- Delete moves a task to the trash; inside the trash you can restore it or delete it permanently, with the confirmation "Permanently delete?".
+- Reminder popup actions are now "Start" and "Complete" as primary buttons, "Remind me later" and "Reschedule" as secondary buttons with direct rescheduling, and everything else in the overflow menu with shorter copy.
+- Fixed "Duplicate" failing with "An object could not be cloned", and the reminder popup growing wider on fractional Windows scaling or being snapped larger while dragged.
+- New icon for the installer, the app and the floating entry: a white speech bubble with an orange check on a blue tile, signed “boss” in the corner. The floating entry no longer shows the letter B. The tray icon is a white bubble with an orange check that stays legible on dark and light taskbars.
+- Tray menu order is now Open task manager, Floating entry, Settings, Quit. Double-clicking the tray icon shows the task manager window; right-click opens the menu immediately, and a single click waits for the double-click window before showing it so a double-click is never interrupted.
+
 ## [3.0.4] - 2026-12-27 · Stable
 
 - Connecting an assistant now opens a dialog with the full instructions, a copy button and a “Copied to clipboard, ready to paste” confirmation.

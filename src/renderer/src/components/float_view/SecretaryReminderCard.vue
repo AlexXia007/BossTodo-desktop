@@ -18,13 +18,14 @@
     </details>
     <slot />
     <div class="actions">
-      <button v-for="action in visibleActions" :key="action.name" :class="action.tone"
+      <button v-for="action in visibleActions" :key="action.name" :class="[action.tone, { compact: action.tone !== 'primary' }]"
         :disabled="disabled" type="button" @click="$emit('action', action)">
-        <Play v-if="action.name === 'start'" :size="16" />
-        <ExternalLink v-else-if="action.name === 'open_task'" :size="16" />
-        <Clock3 v-else-if="['defer', 'continue_waiting'].includes(action.name)" :size="16" />
-        <MessageCircle v-else-if="['asked_waiting', 'reply_received'].includes(action.name)" :size="16" />
-        <Check v-else :size="16" /><span>{{ action.label }}</span>
+        <template v-if="action.tone === 'primary'">
+          <Play v-if="action.name === 'start'" :size="16" />
+          <MessageCircle v-else-if="['asked_waiting', 'reply_received'].includes(action.name)" :size="16" />
+          <Check v-else :size="16" />
+        </template>
+        <span>{{ action.label }}</span>
       </button>
       <details v-if="moreActions.length" class="more-actions">
         <summary aria-label="更多操作" :aria-disabled="disabled"><MoreHorizontal :size="19" /></summary>
@@ -39,7 +40,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { Check, CheckSquare, ChevronDown, Clock3, ExternalLink, MessageCircle, MoreHorizontal, Play, Square } from 'lucide-vue-next'
+import { Check, CheckSquare, ChevronDown, MessageCircle, MoreHorizontal, Play, Square } from 'lucide-vue-next'
 import { reminderActions } from './reminder-presenter'
 const props = defineProps({
   reminder: { type: Object, required: true },
@@ -50,8 +51,9 @@ const emit = defineEmits(['action'])
 const blockedActions = new Set(['start', 'complete', 'result_received', 'asked_waiting', 'reply_received', 'accept', 'reject', 'meeting_ready', 'open_task'])
 const actions = computed(() => reminderActions(props.reminder)
   .filter(action => !props.reminder.isLocked || !blockedActions.has(action.name)))
-const visibleActions = computed(() => actions.value.slice(0, 2))
-const moreActions = computed(() => actions.value.slice(2))
+// Primary and secondary actions stay on the surface; quieter ones live in the overflow menu.
+const visibleActions = computed(() => actions.value.filter((action) => action.tone !== 'quiet').slice(0, 4))
+const moreActions = computed(() => actions.value.filter((action) => !visibleActions.value.includes(action)))
 const hasDetails = computed(() => props.reminder.detailMode === 'checklist'
   ? props.reminder.detailItems?.length : props.reminder.detail?.trim())
 function chooseMore(action, event) {
@@ -78,6 +80,7 @@ p, ul { margin: 0; }
 .actions > button { flex: 1; min-width: 0; min-height: 42px; padding: 8px 12px; display: flex; justify-content: center; align-items: center; gap: 7px; border-radius: 9px; border: 1px solid #d7e0ed; color: #475b76; background: #fff; font-size: 13px; font-weight: 600; line-height: 1.45; }
 .actions > button svg { flex: none; }
 .actions > button.primary { background: #3569cf; border-color: #3569cf; color: white; }
+.actions > button.compact { font-weight: 500; }
 .actions > button:hover:not(:disabled) { background: #f3f6fc; border-color: #a7bde4; }
 .actions > button.primary:hover:not(:disabled) { background: #2c5bb7; border-color: #2c5bb7; }
 button:disabled { opacity: .55; }

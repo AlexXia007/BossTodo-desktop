@@ -186,6 +186,8 @@ class IpcHandlers {
     this.handle('bosstodo:task:progress', async (event, id, input) => this.mutate(() => this.service.addProgress(id, input), { refreshReminders: false }));
     this.handle('bosstodo:task:abandon', async (event, id, note = '') => this.mutate(() => this.service.abandonTask(id, note)));
     this.handle('bosstodo:task:delete', async (event, id) => this.mutate(() => this.service.deleteTask(id)));
+    this.handle('bosstodo:task:restore', async (event, id) => this.mutate(() => this.service.restoreTask(id)));
+    this.handle('bosstodo:task:purge', async (event, id) => this.mutate(() => this.service.permanentlyDeleteTask(id)));
 
     this.handle('bosstodo:workbench', () => this.service.getWorkbench());
     this.handle('bosstodo:contacts:list', () => this.repository.listContacts());
@@ -194,6 +196,7 @@ class IpcHandlers {
     this.handle('bosstodo:lists:list', () => this.repository.listLists());
     this.handle('bosstodo:lists:save', async (event, input) => this.mutate(() => this.repository.saveList(input), { refreshReminders: false }));
     this.handle('bosstodo:lists:delete', async (event, id) => this.mutate(() => this.repository.deleteList(id), { refreshReminders: false }));
+    this.handle('bosstodo:lists:reorder', async (event, orderedIds) => this.mutate(() => this.repository.reorderLists(orderedIds), { refreshReminders: false }));
     this.handle('bosstodo:reminder:resolve', async (event, id, action, options = {}) => this.mutate(() => this.service.resolveReminder(id, action, options)));
     this.handle('bosstodo:reminder:delivery-state', () => this.reminderScheduler.presentationState());
     this.handle('bosstodo:reminder:draft', (event, id, interactionState = {}) =>

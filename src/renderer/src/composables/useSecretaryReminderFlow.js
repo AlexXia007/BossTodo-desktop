@@ -2,7 +2,7 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { reminderErrorMessage } from '@/utils/userError'
 import { reminderReceipt } from '@/utils/reminder-receipt'
 
-const FORM_ACTIONS = new Set(['asked_waiting', 'continue_waiting', 'defer', 'reply_received', 'reject', 'record_feedback', 'skip_without_followup'])
+const FORM_ACTIONS = new Set(['asked_waiting', 'continue_waiting', 'defer', 'reschedule', 'reply_received', 'reject', 'record_feedback', 'skip_without_followup'])
 
 export function useSecretaryReminderFlow({ api, reminder, onAdvance, onOpenTask }) {
   const step = ref('')

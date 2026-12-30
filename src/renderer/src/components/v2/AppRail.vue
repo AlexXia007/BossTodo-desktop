@@ -2,8 +2,15 @@
   <aside class="app-rail" aria-label="应用导航">
     <nav class="rail-top" aria-label="应用切换">
       <button class="rail-brand" type="button" title="BossTodo" aria-label="打开任务管理" @click="choose('tasks')"><span>B</span></button>
-      <button v-for="item in primary" :key="item.id" class="rail-button" :class="{ active: store.section === item.id }" type="button" :title="item.label" :aria-label="item.label" :aria-current="store.section === item.id ? 'page' : undefined" @click="choose(item.id)">
+      <button v-for="item in primary" :key="item.id" class="rail-button" :class="{ active: store.section === item.id }" type="button" :title="railTitle(item)" :aria-label="railTitle(item)" :aria-current="store.section === item.id ? 'page' : undefined" @click="choose(item.id)">
         <component :is="item.icon" :size="19" :stroke-width="store.section === item.id ? 2.4 : 1.9" />
+        <svg v-if="item.id === 'pomodoro' && focusActive" class="focus-ring" :class="{ ticking: pomodoro.running }" viewBox="0 0 40 40" aria-hidden="true">
+          <circle class="focus-ring-track" cx="20" cy="20" r="17" />
+          <g transform="rotate(-90 20 20)">
+            <circle class="focus-ring-arc" cx="20" cy="20" r="17" :stroke-dasharray="ringCircumference" :stroke-dashoffset="ringOffset" />
+            <g :transform="`rotate(${ringAngle} 20 20)`"><circle class="focus-ring-dot" cx="20" cy="3" r="2.4" /></g>
+          </g>
+        </svg>
       </button>
       <span class="rail-divider" />
       <button class="rail-button" :class="{ active: store.section === 'workbench' }" type="button" title="今日行动" aria-label="今日行动" :aria-current="store.section === 'workbench' ? 'page' : undefined" @click="openWorkbench"><Gauge :size="19" /></button>
@@ -20,12 +27,14 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { Bell, CalendarDays, ContactRound, Gauge, ListTodo, RefreshCw, Search, Settings2, Timer } from 'lucide-vue-next'
 import { useBossStore } from '@/store/bossStore'
+import { usePomodoro } from '@/composables/usePomodoro'
 
 const store = useBossStore()
 const api = window.bosstodo
+const { state: pomodoro } = usePomodoro()
 const syncing = ref(false)
 const syncState = ref('')
 const syncMessage = ref('')
@@ -35,6 +44,24 @@ const primary = [
   { id: 'calendar', label: '日历', icon: CalendarDays },
   { id: 'pomodoro', label: '番茄时间', icon: Timer }
 ]
+// A thin ring around the timer icon: one full loop is one focus phase, the dot sits at the
+// remaining-time end and ticks once per second while the clock runs.
+const RING_RADIUS = 17
+const ringCircumference = 2 * Math.PI * RING_RADIUS
+const focusActive = computed(() => pomodoro.phase !== 'idle'
+  && (pomodoro.running || pomodoro.elapsed > 0 || Number(pomodoro.progress || 0) > 0))
+const remainingRatio = computed(() => (pomodoro.clock === 'stopwatch' ? 1 : Math.min(1, Math.max(0, 1 - Number(pomodoro.progress || 0)))))
+const ringOffset = computed(() => ringCircumference * (1 - remainingRatio.value))
+const ringAngle = computed(() => 360 * remainingRatio.value)
+function clockLabel(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+function railTitle(item) {
+  if (item.id !== 'pomodoro' || !focusActive.value) return item.label
+  if (pomodoro.clock === 'stopwatch') return `番茄时间 · 已专注 ${clockLabel(pomodoro.elapsed)}${pomodoro.running ? '' : '（已暂停）'}`
+  return `番茄时间 · 剩余 ${clockLabel(pomodoro.remaining)}${pomodoro.running ? '' : '（已暂停）'}`
+}
 
 function choose(section) {
   store.section = section
@@ -83,6 +110,13 @@ onBeforeUnmount(() => {
 .app-rail { width: 68px; min-width: 68px; height: 100%; padding: 14px 10px 12px; border-right: 1px solid #dfe3e8; background: #f0f2f5; color: #687382; display: flex; flex-direction: column; justify-content: space-between; position: relative; z-index: 3; }
 .rail-top, .rail-bottom { display: grid; justify-items: center; gap: 9px; }
 .rail-brand, .rail-button { width: 40px; height: 40px; border: 0; border-radius: 9px; background: transparent; color: inherit; display: grid; place-items: center; cursor: pointer; }
+.rail-button { position: relative; }
+.focus-ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.focus-ring-track { fill: none; stroke: #d6deea; stroke-width: 2; }
+.focus-ring-arc { fill: none; stroke: #376fe8; stroke-width: 2; stroke-linecap: round; transition: stroke-dashoffset .6s linear; }
+.focus-ring-dot { fill: #376fe8; stroke: #fff; stroke-width: 1; transform-box: fill-box; transform-origin: center; }
+.focus-ring.ticking .focus-ring-dot { animation: rail-dot-tick 1s steps(1, end) infinite; }
+@keyframes rail-dot-tick { 0% { transform: scale(1); } 12% { transform: scale(1.45); } 24% { transform: scale(1); } 100% { transform: scale(1); } }
 .rail-brand { margin-bottom: 9px; border-radius: 11px; background: #376fe8; color: #fff; box-shadow: 0 3px 8px rgba(55,111,232,.22); }
 .rail-brand span { font-size: 17px; font-weight: 800; }
 .rail-divider { width: 28px; height: 1px; margin: 3px 0; background: #d9dee5; }

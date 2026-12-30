@@ -131,7 +131,10 @@ export function buildTaskChainLayout(tasks) {
 }
 
 export function buildLevelUnits(items, chains) {
-  const sortedItems = [...items].sort(compareTasks)
+  // TaskTree already ordered the items (pinned first, then the chosen sort). Keep that order
+  // so 归类 / 排序 selections are what the board actually shows.
+  const sortedItems = [...items]
+  const positionById = new Map(sortedItems.map((item, index) => [item.id, index]))
   const byId = new Map(sortedItems.map((item) => [item.id, item]))
   const visibleByChain = new Map()
 
@@ -148,12 +151,12 @@ export function buildLevelUnits(items, chains) {
     const chainId = item.dependencyMeta?.chainId
     const visibleMembers = chainId ? visibleByChain.get(chainId) || [] : []
     if (!chainId) {
-      units.push({ kind: 'task', id: item.id, task: item, anchorOrder: item.sortOrder ?? 0 })
+      units.push({ kind: 'task', id: item.id, task: item, anchorOrder: positionById.get(item.id) ?? 0 })
       continue
     }
     const chain = chains.get(chainId)
     if (!chain?.linear) {
-      units.push({ kind: 'task', id: item.id, task: item, anchorOrder: item.sortOrder ?? 0 })
+      units.push({ kind: 'task', id: item.id, task: item, anchorOrder: positionById.get(item.id) ?? 0 })
       continue
     }
     if (emittedChains.has(chainId)) continue
@@ -172,7 +175,7 @@ export function buildLevelUnits(items, chains) {
       sameContext: chain.sameContext,
       linear: chain.linear,
       label: chain.label,
-      anchorOrder: anchor?.sortOrder ?? 0
+      anchorOrder: anchor ? positionById.get(anchor.id) ?? 0 : 0
     })
   }
 

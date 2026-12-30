@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- BossTodo 应用图标源文件：resources/icon-3.png 与 src/renderer/public/icon-3.png 由此渲染为 1024×1024。签名使用 Segoe Script 字体。 -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E5AFF"/><stop offset="1" stop-color="#071F4E"/></linearGradient>
+    <linearGradient id="check" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC24A"/><stop offset="1" stop-color="#FF6A00"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#tile)"/>
+  <path d="M128 96 H384 A56 56 0 0 1 440 152 V300 A56 56 0 0 1 384 356 H236 L160 410 L178 356 H128 A56 56 0 0 1 72 300 V152 A56 56 0 0 1 128 96 Z" fill="#FFFFFF"/>
+  <path d="M159 218 L210 269 L307 163" fill="none" stroke="url(#check)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="341" y="310" font-family="Segoe Script, cursive" font-size="60" fill="#1D4FD8" text-anchor="middle" transform="rotate(-8 341 310)">boss</text>
+  <path d="M286 326 Q341 340 399 321" fill="none" stroke="#1D4FD8" stroke-width="5" stroke-linecap="round"/>
+</svg>

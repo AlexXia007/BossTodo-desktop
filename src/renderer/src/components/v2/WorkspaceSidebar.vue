@@ -23,11 +23,19 @@
     </nav>
 
     <div class="lists-block">
-      <div class="lists-title"><span>分组</span><button type="button" title="新建任务分组" aria-label="新建任务分组" @click="showAdd = !showAdd"><Plus :size="16" /></button></div>
-      <div v-if="showAdd" class="list-add"><input v-model="newListName" autofocus placeholder="任务分组名称" @keydown.enter="addList" /><button type="button" title="保存任务分组" aria-label="保存任务分组" @click="addList"><Check :size="15" /></button></div>
-      <button v-for="list in visibleLists" :key="list.id" type="button" class="list-row" :class="{ active: isListActive(list.id) }" :aria-pressed="isListActive(list.id)" :data-list-filter="`list:${list.id}`" :data-drop-category="`list:${list.id}`" @click="chooseFilter('listFilter', `list:${list.id}`)">
+      <div class="lists-title">
+        <div class="lists-title-left">
+          <button type="button" class="lists-toggle" :aria-expanded="listsOpen" @click="listsOpen = !listsOpen">分组</button>
+          <button type="button" class="lists-add" title="新建任务分组" aria-label="新建任务分组" @click.stop="showAdd = !showAdd"><Plus :size="15" /></button>
+        </div>
+        <button type="button" class="lists-chevron" :aria-label="listsOpen ? '收起分组' : '展开分组'" @click="listsOpen = !listsOpen"><ChevronDown :size="14" :class="{ rotated: listsOpen }" /></button>
+      </div>
+      <div v-if="showAdd && listsOpen" class="list-add"><input v-model="newListName" autofocus placeholder="任务分组名称" @keydown.enter="addList" /><button type="button" title="保存任务分组" aria-label="保存任务分组" @click="addList"><Check :size="15" /></button></div>
+      <template v-if="listsOpen">
+      <button v-for="list in visibleLists" :key="list.id" type="button" class="list-row" :class="{ active: isListActive(list.id), dragging: dragId === list.id, pressing: pressId === list.id && !dragId, 'drop-before': dropTarget?.id === list.id && dropTarget.position === 'before', 'drop-after': dropTarget?.id === list.id && dropTarget.position === 'after' }" :aria-pressed="isListActive(list.id)" :data-list-id="list.id" :data-list-filter="`list:${list.id}`" :data-drop-category="`list:${list.id}`" :title="list.id === 'inbox' ? list.name : `${list.name}（长按可拖动排序）`" @pointerdown="onListPointerDown($event, list.id)" @click="chooseFilter('listFilter', `list:${list.id}`)">
         <span class="list-color" :style="{ background: list.id === 'inbox' ? '#939eaf' : list.color || '#9aa4b2' }" /><span>{{ list.id === 'inbox' ? '未分组' : list.name }}</span>
       </button>
+      </template>
     </div>
 
     <div class="nav-group archives">
@@ -66,7 +74,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   Archive, CalendarDays, Check, ChevronDown, Inbox, ListTodo,
   PlayCircle, Plus, SlidersHorizontal, Sun, Sunrise, Trash2, UserRound, Send, SquarePen
@@ -79,8 +87,25 @@ const emit = defineEmits(['clear-filters'])
 const store = useBossStore()
 const api = window.bosstodo
 const showAdd = ref(false)
+const listsOpen = ref(localStorage.getItem('bosstodo:sidebar-lists-open') !== '0')
+watch(listsOpen, (value) => {
+  try { localStorage.setItem('bosstodo:sidebar-lists-open', value ? '1' : '0') } catch { /* Keep the state in memory. */ }
+})
 const archiveOpen = ref(false)
 const newListName = ref('')
+// Groups are reordered by press-and-hold, then dragging up or down; a plain click still opens the group.
+const pressId = ref('')
+const dragId = ref('')
+const dropTarget = ref(null)
+let pressTimer = null
+let pressStart = null
+let suppressListClick = false
+const HOLD_MS = 320
+const LIST_PALETTE = [
+  '#e5484d', '#f08c2e', '#e8b30b', '#3fa35b', '#1fb3b7', '#376fe8', '#8b5cf6',
+  '#b23a48', '#d97706', '#b89a0a', '#2f7d4a', '#158a8e', '#2f55c7', '#6d3fd6',
+  '#c2557f', '#e0743a', '#a3a52e', '#5aa860', '#3aa6c9', '#5b7fd6', '#9b59b6'
+]
 const responsibilityOptions = [
   { key: 'owners', label: '我负责、我分配' },
   { key: 'moreOwners', label: '我创建' }
@@ -135,9 +160,11 @@ const archive = [
 ]
 const visibleLists = computed(() => {
   const lists = store.lists.some((list) => list.id === 'inbox')
-    ? store.lists
-    : [{ id: 'inbox', name: '收集箱', color: '#9aa4b2' }, ...store.lists]
-  return [...lists].sort((a, b) => a.id === 'inbox' ? -1 : b.id === 'inbox' ? 1 : a.name.localeCompare(b.name, 'zh-CN'))
+    ? [...store.lists]
+    : [{ id: 'inbox', name: '收集箱', color: '#9aa4b2', sortOrder: -1 }, ...store.lists]
+  return lists.sort((a, b) => a.id === 'inbox' ? -1
+    : b.id === 'inbox' ? 1
+      : (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
 })
 
 const inTasks = computed(() => store.section === 'tasks' && store.category === 'all')
@@ -149,6 +176,7 @@ function isListActive(id) {
   return inTasks.value && store.selectedListId === id
 }
 function chooseFilter(key, value) {
+  if (key === 'listFilter' && suppressListClick) { suppressListClick = false; return }
   const active = isFilterActive(key, value)
   store.section = 'tasks'
   store.category = 'all'
@@ -161,6 +189,71 @@ function chooseArchive(id) {
   store.section = 'tasks'
   store.category = id
   store.selectedTaskId = null
+}
+function onListPointerDown(event, id) {
+  if (event.button !== 0 || id === 'inbox') return
+  suppressListClick = false
+  pressStart = { x: event.clientX, y: event.clientY }
+  pressId.value = id
+  clearTimeout(pressTimer)
+  pressTimer = setTimeout(() => {
+    if (pressId.value !== id) return
+    dragId.value = id
+    document.body.classList.add('list-reordering')
+  }, HOLD_MS)
+  window.addEventListener('pointermove', onListPointerMove)
+  window.addEventListener('pointerup', onListPointerUp)
+  window.addEventListener('pointercancel', onListPointerUp)
+}
+function onListPointerMove(event) {
+  if (!pressStart) return
+  if (!dragId.value) {
+    // Moving before the hold completes is a click or scroll gesture, not a reorder.
+    if (Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > 8) endListPress()
+    return
+  }
+  const row = document.elementFromPoint(event.clientX, event.clientY)?.closest('.list-row')
+  if (!row || row.dataset.listId === dragId.value) { dropTarget.value = null; return }
+  const rect = row.getBoundingClientRect()
+  dropTarget.value = { id: row.dataset.listId, position: event.clientY < rect.top + rect.height / 2 ? 'before' : 'after' }
+}
+function onListPointerUp() {
+  const draggedId = dragId.value
+  const target = dropTarget.value
+  if (draggedId) suppressListClick = true
+  endListPress()
+  if (draggedId && target && target.id !== draggedId) void commitListReorder(draggedId, target)
+  // A click (if any) follows synchronously; later gestures start clean.
+  setTimeout(() => { suppressListClick = false }, 0)
+}
+function endListPress() {
+  clearTimeout(pressTimer)
+  pressTimer = null
+  pressStart = null
+  pressId.value = ''
+  dragId.value = ''
+  dropTarget.value = null
+  document.body.classList.remove('list-reordering')
+  window.removeEventListener('pointermove', onListPointerMove)
+  window.removeEventListener('pointerup', onListPointerUp)
+  window.removeEventListener('pointercancel', onListPointerUp)
+}
+async function commitListReorder(draggedId, target) {
+  const ids = visibleLists.value.map((list) => list.id)
+  const from = ids.indexOf(draggedId)
+  if (from < 0) return
+  ids.splice(from, 1)
+  let to = ids.indexOf(target.id)
+  if (to < 0) return
+  if (target.position === 'after') to += 1
+  to = Math.max(1, to) // 未分组 stays first
+  ids.splice(to, 0, draggedId)
+  try {
+    await api.lists.reorder(ids)
+    await store.load()
+  } catch (error) {
+    store.notify(error.message || '调整分组顺序失败')
+  }
 }
 function openArchiveDuringDrag() {
   if (document.body.classList.contains('task-pointer-dragging')) archiveOpen.value = true
@@ -188,12 +281,18 @@ function count(id) {
 }
 async function addList() {
   if (!newListName.value.trim()) return
-  const list = await api.lists.save({ name: newListName.value.trim() })
+  const list = await api.lists.save({ name: newListName.value.trim(), color: nextListColor() })
   newListName.value = ''
   showAdd.value = false
   await store.load()
   chooseFilter('listFilter', `list:${list.id}`)
 }
+// New groups walk through 赤橙黄绿青蓝紫 first, then deeper and extra hues, skipping colours already in use.
+function nextListColor() {
+  const used = new Set(store.lists.map((list) => String(list.color || '').toLowerCase()))
+  return LIST_PALETTE.find((color) => !used.has(color)) || LIST_PALETTE[store.lists.length % LIST_PALETTE.length]
+}
+onBeforeUnmount(endListPress)
 </script>
 
 <style scoped>
@@ -203,8 +302,8 @@ async function addList() {
 .nav-group, .lists-block { display: grid; gap: 2px; padding: 7px 0; grid-template-columns: minmax(0, 1fr); }
 .nav-group-label, .lists-title { padding: 0 10px; display: flex; align-items: center; justify-content: space-between; color: #68768b; font-size: 12px; font-weight: 600; height: 28px; }
 .archive-toggle { width: 100%; min-height: 24px; padding: 0 9px; border: 0; background: transparent; display: flex; align-items: center; justify-content: space-between; text-align: left; cursor: pointer; }
-.archive-toggle svg { transition: transform 140ms ease; }
-.archive-toggle svg.rotated { transform: rotate(180deg); }
+.archive-toggle svg, .lists-chevron svg { transition: transform 140ms ease; }
+.archive-toggle svg.rotated, .lists-chevron svg.rotated { transform: rotate(180deg); }
 .sidebar button { border: 0; border-radius: 6px; background: transparent; }
 .nav-group button:where(:not(.archive-toggle)), .list-row { width: 100%; height: 34px; color: inherit; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 0 10px; text-align: left; font-size: 13px; }
 .sidebar button:hover { background: #e9edf3; }
@@ -213,8 +312,20 @@ async function addList() {
 .sidebar button:not(.active) :deep(svg) { color: #68768b; }
 button small { color: #707e92; font-size: 12px; font-variant-numeric: tabular-nums; }
 button.active small { color: inherit; }
-.lists-title button { width: 26px; height: 26px; border: 0; background: transparent; color: #737c88; display: grid; place-items: center; cursor: pointer; }
+.lists-title-left { display: flex; align-items: center; gap: 2px; }
+.lists-title button { height: 26px; border: 0; background: transparent; color: inherit; display: grid; place-items: center; cursor: pointer; }
+.lists-toggle { padding: 0 2px 0 0; font: inherit; font-weight: 600; }
+.lists-add { width: 24px; border-radius: 6px; color: #737c88; }
+.lists-add:hover { background: #e9edf3; color: #245fce; }
+.lists-chevron { width: 26px; border-radius: 6px; color: #737c88; }
+.lists-chevron:hover { background: #e9edf3; }
 .list-row { grid-template-columns: 18px minmax(0, 1fr); }
+.list-row:not([data-list-id="inbox"]) { cursor: grab; }
+.list-row.pressing { background: #e3e8ef; }
+.list-row.dragging { opacity: .45; }
+.list-row.drop-before { box-shadow: inset 0 2px 0 #376fe8; }
+.list-row.drop-after { box-shadow: inset 0 -2px 0 #376fe8; }
+:global(body.list-reordering) { cursor: grabbing; user-select: none; }
 .list-row > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-color { width: 8px; height: 8px; border-radius: 50%; justify-self: center; }
 .list-add { display: grid; grid-template-columns: 1fr 28px; gap: 4px; padding: 4px; }

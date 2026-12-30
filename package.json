@@ -1,6 +1,6 @@
 {
   "name": "boss-todo",
-  "version": "3.0.4",
+  "version": "3.0.5",
   "description": "面向老板的主事项、子任务、提醒与进展管理桌面应用",
   "main": "src/main/main.js",
   "scripts": {
@@ -19,7 +19,9 @@
     "test:responsibility": "node scripts/bosstodo-task-responsibility-smoke.cjs",
     "test:public-cloud-default": "node scripts/bosstodo-public-cloud-default-smoke.cjs",
     "test:sync-contract": "node scripts/bosstodo-sync-contract-version-smoke.js",
-    "test": "npm run test:branding && npm run test:pomodoro && npm run test:reminders && npm run test:schedule && npm run test:public-cloud-default && npm run test:sync-contract"
+    "test:tray": "node scripts/bosstodo-tray-menu-smoke.cjs",
+    "test:lifecycle": "node scripts/bosstodo-task-lifecycle-smoke.cjs",
+    "test": "npm run test:branding && npm run test:pomodoro && npm run test:reminders && npm run test:schedule && npm run test:public-cloud-default && npm run test:sync-contract && npm run test:tray && npm run test:lifecycle"
   },
   "keywords": [
     "todo",

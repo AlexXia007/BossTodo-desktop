@@ -107,11 +107,11 @@ const SIDEBAR_HINTS = {
   tomorrow: '放到明天',
   recent7: '选择日期',
   planned: '改为待办中',
-  doing: '开始处理',
+  doing: '开始',
   paused: '暂停这项',
   done: '完成任务',
   abandoned: '放弃任务',
-  trash: '移入垃圾箱',
+  trash: '删除',
   'responsibility:mine': '改为我负责',
   'responsibility:assigned': '选择负责人'
 }
@@ -323,7 +323,7 @@ onBeforeUnmount(cancelPointerDrag)
     <button
       class="completion-box"
       :class="{ done: task.status === 'done' }"
-      :title="task.status === 'done' ? '恢复为未完成' : incompleteRequiredChildren ? `还有 ${incompleteRequiredChildren} 个必要子任务未完成` : '标记完成'"
+      :title="task.status === 'done' ? '重新打开' : incompleteRequiredChildren ? `还有 ${incompleteRequiredChildren} 个必要子任务未完成` : '完成'"
       :disabled="transitioning || incompleteRequiredChildren > 0 || (task.isLocked && task.status !== 'done')"
       @click.stop="emit('complete', task)"
     >

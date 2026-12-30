@@ -143,7 +143,8 @@ function wechatMatchScore(contact, keyword) {
   return value.includes(keyword) ? 1 : 0
 }
 function openEditor(contact) {
-  Object.assign(form, emptyForm(), contact || {})
+  Object.assign(form, emptyForm(), contact || {}, !contact && store.contactEditorName ? { name: store.contactEditorName } : {})
+  if (!contact) store.contactEditorName = ''
   form.relationTags = [...(contact?.relationTags || [])]
   saveError.value = ''
   aliasesText.value = contact?.aliases?.join(', ') || ''

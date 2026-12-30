@@ -990,6 +990,22 @@ class BossTodoRepository {
     });
   }
 
+  async reorderLists(orderedIds = []) {
+    const ids = [...new Set(orderedIds.filter(Boolean))];
+    if (!ids.length) return this.listLists();
+    const known = new Set((await this.listLists()).map((list) => list.id));
+    let order = 0;
+    for (const id of ids) {
+      if (!known.has(id)) continue;
+      await this.db.run('UPDATE lists SET sort_order = ?, updated_at = ? WHERE id = ?', order++, nowIso(), id);
+    }
+    // Lists the caller did not mention keep a stable position after the ordered ones.
+    for (const list of await this.listLists()) {
+      if (!ids.includes(list.id)) await this.db.run('UPDATE lists SET sort_order = ?, updated_at = ? WHERE id = ?', order++, nowIso(), list.id);
+    }
+    return this.listLists();
+  }
+
   normalizeContact(row) {
     if (!row) return null;
     return {
@@ -1094,6 +1110,27 @@ class BossTodoRepository {
     await this.db.run('DELETE FROM contacts WHERE id = ?', id);
   }
 
+  async permanentlyDeleteTasks(ids = []) {
+    const unique = [...new Set(ids.filter(Boolean))];
+    if (!unique.length) return 0;
+    // Foreign keys cascade to reminders, events, participants, dependencies and plan confirmations.
+    await this.db.run(`DELETE FROM tasks WHERE id IN (${unique.map(() => '?').join(', ')})`, ...unique);
+    return unique.length;
+  }
+
+  async reopenRemindersClosedByDeletion(taskIds = []) {
+    const unique = [...new Set(taskIds.filter(Boolean))];
+    if (!unique.length) return 0;
+    const result = await this.db.run(
+      `UPDATE task_reminders
+       SET status = 'scheduled', resolved_at = NULL, resolved_action = NULL, resolution_note = '',
+           interaction_state = '{}', updated_at = ?
+       WHERE resolved_action = 'task_deleted' AND task_id IN (${unique.map(() => '?').join(', ')})`,
+      nowIso(), ...unique
+    );
+    return result?.changes || 0;
+  }
+
   async getConfirmation(confirmationId) {
     if (!confirmationId) return null;
     return this.db.get('SELECT confirmation_id AS confirmationId, root_task_id AS rootTaskId, payload_hash AS payloadHash, created_at AS createdAt FROM task_plan_confirmations WHERE confirmation_id = ?', confirmationId);
@@ -1132,7 +1169,7 @@ for (const name of [
   'ensureDefaults', 'insertTask', 'updateTask', 'reorderSiblings', 'reorderDependencyChain', 'insertIntoDependencyChain',
   'replaceDependencies', 'replaceParticipants', 'replaceReminders', 'insertReminder', 'updateReminder',
   'closeOpenRemindersForTask', 'appendEvent', 'saveList', 'deleteList', 'saveContact', 'deleteContact',
-  'saveConfirmation', 'clearAllData'
+  'saveConfirmation', 'clearAllData', 'permanentlyDeleteTasks', 'reopenRemindersClosedByDeletion', 'reorderLists'
 ]) {
   const original = BossTodoRepository.prototype[name];
   BossTodoRepository.prototype[name] = function (...args) {

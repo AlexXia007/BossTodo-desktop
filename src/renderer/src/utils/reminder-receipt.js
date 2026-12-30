@@ -13,6 +13,10 @@ export function reminderReceipt(action, payload, result, task) {
       detail: at ? `${at} 再提醒你` : result.receipt }
   }
   if (action === 'start') return { title: '已开始处理', detail: '任务已改为进行中' }
+  if (action === 'reschedule') {
+    const at = shortTime(result.nextRemindAt || payload.schedule?.date)
+    return { title: '已改期', detail: at ? `${at} 提醒你` : result.receipt }
+  }
   if (action === 'meeting_ready') return { title: '已记下，准备就绪', detail: '会议和其他提醒会继续保留' }
   if (action === 'skip_without_followup') return { title: '本次提醒已结束', detail: '任务和其他提醒会继续保留' }
   if (action === 'record_feedback' || (action === 'reply_received' && !payload.resultFinal)) {

@@ -169,10 +169,12 @@ export const useBossStore = defineStore('bosstodo', {
     showCompletedByCategory: {},
     overdueExpandedByCategory: {},
     contactEditorRequest: 0,
+    contactEditorName: '',
     completionTransitionIds: [],
     selectedTaskId: null,
     globalSearchOpen: false,
     taskMenu: null,
+    toast: '',
     pomodoroTaskId: null,
     loading: false,
     error: '',
@@ -277,6 +279,11 @@ export const useBossStore = defineStore('bosstodo', {
     closeTaskMenu() {
       this.taskMenu = null
     },
+    notify(message) {
+      this.toast = String(message || '')
+      clearTimeout(this.toastTimer)
+      this.toastTimer = setTimeout(() => { this.toast = '' }, 3200)
+    },
     async startPomodoro(taskId) {
       this.pomodoroTaskId = taskId
       this.section = 'pomodoro'
@@ -286,9 +293,10 @@ export const useBossStore = defineStore('bosstodo', {
         await window.bosstodo.pomodoro.action('start', { taskId })
       }
     },
-    openContactCreator() {
+    openContactCreator(name = '') {
       this.selectedTaskId = null
       this.section = 'contacts'
+      this.contactEditorName = String(name || '')
       this.contactEditorRequest += 1
     },
     toggleCompletedVisibility() {

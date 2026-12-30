@@ -31,10 +31,10 @@
         <header class="task-header">
           <div><h1 :title="categoryTitle">{{ categoryTitle }}</h1><p>{{ taskSummary }}</p></div>
           <div class="task-header-actions">
-            <div class="view-switch" role="group" aria-label="任务视图">
-              <button type="button" :class="{ active: viewMode === 'tasks' }" title="任务视图" aria-label="任务视图" :aria-pressed="viewMode === 'tasks'" @click="viewMode = 'tasks'"><List :size="15" /><span>任务视图</span></button>
+            <div class="view-switch" role="group" aria-label="视图切换">
+              <button type="button" :class="{ active: viewMode === 'tasks' }" title="任务" aria-label="任务" :aria-pressed="viewMode === 'tasks'" @click="viewMode = 'tasks'"><List :size="15" /><span>任务</span></button>
+              <button type="button" :class="{ active: viewMode === 'table' }" title="列表" aria-label="列表" :aria-pressed="viewMode === 'table'" @click="viewMode = 'table'"><Table2 :size="15" /><span>列表</span></button>
               <button type="button" :class="{ active: viewMode === 'gantt' }" title="甘特图" aria-label="甘特图" :aria-pressed="viewMode === 'gantt'" @click="viewMode = 'gantt'"><GitBranch :size="15" /><span>甘特图</span></button>
-              <button type="button" :class="{ active: viewMode === 'table' }" title="列表视图" aria-label="列表视图" :aria-pressed="viewMode === 'table'" @click="viewMode = 'table'"><Table2 :size="15" /><span>列表视图</span></button>
             </div>
             <button
               v-if="viewMode === 'tasks' && canToggleCompleted"
@@ -55,17 +55,31 @@
             </button>
             <div v-if="viewMode === 'tasks'" ref="sortControl" class="task-sort-control" @keydown.esc="sortMenuOpen = false">
               <button
-                class="header-icon"
+                class="header-icon sort-toggle"
                 type="button"
-                :title="`排序事项：${sortLabel}`"
-                :aria-label="`排序事项，当前${sortLabel}`"
+                :title="`归类与排序：${groupLabel} · ${sortLabel}`"
+                :aria-label="`归类与排序，当前${groupLabel}，${sortLabel}`"
                 :aria-expanded="sortMenuOpen"
                 aria-haspopup="menu"
                 @click="sortMenuOpen = !sortMenuOpen"
               >
-                <ArrowDownUp :size="16" />
+                <ArrowDownUp :size="16" /><span>排序</span>
               </button>
-              <div v-if="sortMenuOpen" class="task-sort-menu" role="menu" aria-label="事项排序">
+              <div v-if="sortMenuOpen" class="task-sort-menu" role="menu" aria-label="归类与排序">
+                <div class="sort-menu-heading">归类</div>
+                <button
+                  v-for="option in groupOptions"
+                  :key="option.value"
+                  type="button"
+                  role="menuitemradio"
+                  :aria-checked="groupBy === option.value"
+                  @click="selectGroupBy(option.value)"
+                >
+                  <span>{{ option.label }}</span>
+                  <Check v-if="groupBy === option.value" :size="14" />
+                </button>
+                <div class="sort-menu-sep" />
+                <div class="sort-menu-heading">排序</div>
                 <button
                   v-for="option in sortOptions"
                   :key="option.value"
@@ -195,7 +209,7 @@
             当前筛选条件下没有匹配的过期事项
           </div>
         </section>
-        <template v-if="hasDateGroups">
+        <template v-if="groupedByTime">
           <section
             v-for="group in dateGroups"
             :key="group.key"
@@ -237,12 +251,54 @@
           </section>
           <TaskTree v-if="!dateGroups.length" class="date-group-empty" :tasks="[]" />
         </template>
+        <template v-else-if="groupedByList">
+          <section
+            v-for="group in listGroups"
+            :key="group.key"
+            class="task-date-group"
+            :data-testid="`task-list-group-${group.key}`"
+          >
+            <button
+              type="button"
+              class="task-date-group-header"
+              :aria-expanded="isDateGroupExpanded(group.stateKey)"
+              @click="toggleDateGroup(group.stateKey)"
+            >
+              <ChevronDown v-if="isDateGroupExpanded(group.stateKey)" :size="14" />
+              <ChevronRight v-else :size="14" />
+              <span class="list-group-dot" :style="{ background: group.color }" />
+              <strong>{{ group.label }}</strong>
+              <em>{{ group.count }}</em>
+            </button>
+            <TaskTree
+              v-if="isDateGroupExpanded(group.stateKey)"
+              :tasks="group.tasks"
+              :flat="!hierarchyEnabled"
+              :all-tasks="store.tasks"
+              :selected-id="store.selectedTaskId"
+              :hierarchy-enabled="hierarchyEnabled"
+              :reorder-enabled="reorderEnabled"
+              :sort-mode="sortMode"
+              :transitioning-ids="store.completionTransitionIds"
+              @select="selectTask"
+              @view-task="navigateToTask"
+              @complete="completeTask"
+              @move="moveTask"
+              @move-group="moveTaskGroup"
+              @reorder-chain="reorderTaskChain"
+              @insert-into-chain="insertTaskIntoChain"
+              @move-to-sidebar="moveToSidebar"
+              @request-chain-edit="openChainForEditing"
+            />
+          </section>
+          <TaskTree v-if="!listGroups.length" class="date-group-empty" :tasks="[]" />
+        </template>
         <TaskTree
-          v-if="!hasDateGroups"
+          v-if="!groupedByTime && !groupedByList"
           ref="taskTree"
           :tasks="regularCategoryTasks"
           :flat="!hierarchyEnabled"
-          :same-day-hierarchy="hasDateGroups"
+          :same-day-hierarchy="false"
           :all-tasks="store.tasks"
           :selected-id="store.selectedTaskId"
           :hierarchy-enabled="hierarchyEnabled"
@@ -338,13 +394,13 @@
         </div>
       </template>
       <template v-else>
-        <h2 id="sidebar-drop-title">{{ sidebarDropDialog.category === 'trash' ? '移入垃圾箱' : '放弃任务' }}</h2>
-        <p>此操作也会影响这些任务下的子任务。</p>
+        <h2 id="sidebar-drop-title">{{ sidebarDropDialog.category === 'trash' ? '删除任务？' : '放弃任务？' }}</h2>
+        <p>{{ sidebarDropDialog.category === 'trash' ? '任务会进入垃圾箱，之后可以恢复。子任务会一并移入。' : '任务会离开常用列表，但不会删除记录。子任务会一并放弃。' }}</p>
       </template>
       <div class="confirm-dialog-actions">
         <button type="button" class="dialog-cancel" @click="sidebarDropDialog = null">取消</button>
         <button v-if="sidebarDropDialog.category !== 'responsibility:assigned'" type="button"
-          class="dialog-confirm" @click="confirmSidebarDrop()">{{ sidebarDropDialog.category === 'trash' ? '移入垃圾箱' : '放弃任务' }}</button>
+          class="dialog-confirm" @click="confirmSidebarDrop()">{{ sidebarDropDialog.category === 'trash' ? '删除' : '放弃' }}</button>
       </div>
     </dialog>
     <div v-if="toast" class="toast">{{ toast }}</div>
@@ -367,7 +423,7 @@ import { computed, nextTick, onBeforeUnmount, onErrorCaptured, onMounted, ref, w
 import { usePomodoro } from '@/composables/usePomodoro'
 import { ArrowDownUp, Check, ChevronDown, ChevronLeft, ChevronRight, GitBranch, List, Minus, Plus, RefreshCcw, RefreshCw, RotateCcw, SlidersHorizontal, Square, SquareCheck, Table2, UserRound, X } from 'lucide-vue-next'
 import { useBossStore } from '@/store/bossStore'
-import { customTimeFilterLabel, isDateGroupedFilter } from '@/utils/time-filter'
+import { customTimeFilterLabel } from '@/utils/time-filter'
 import AppRail from './AppRail.vue'
 import SecretaryStart from './SecretaryStart.vue'
 import CalendarView from './CalendarView.vue'
@@ -392,7 +448,7 @@ const taskTree = ref(null)
 const sortControl = ref(null)
 const viewMode = ref('tasks')
 const contactsPanel = ref(null)
-const toast = ref('')
+const toast = computed(() => store.toast)
 const sidebarDateMenu = ref(null)
 const sidebarCustomDate = ref('')
 const sidebarDropDialog = ref(null)
@@ -406,7 +462,18 @@ const sidebarOwnerOptions = computed(() => {
 watch(sidebarDialog, (element) => element?.showModal())
 const filtersOpen = ref(false)
 const sortMenuOpen = ref(false)
-const sortMode = ref('default')
+// 归类 (how tasks pile up) and 排序 (order inside a pile) are remembered separately.
+const viewOptionsKey = 'bosstodo:task-view-options:v1'
+const sortMode = ref('time-asc')
+const groupBy = ref('time')
+try {
+  const savedView = JSON.parse(localStorage.getItem(viewOptionsKey))
+  if (['time-asc', 'time-desc'].includes(savedView?.sortMode)) sortMode.value = savedView.sortMode
+  if (['time', 'list'].includes(savedView?.groupBy)) groupBy.value = savedView.groupBy
+} catch { /* Default view options apply when storage is unavailable. */ }
+watch([sortMode, groupBy], ([mode, group]) => {
+  try { localStorage.setItem(viewOptionsKey, JSON.stringify({ sortMode: mode, groupBy: group })) } catch { /* Keep the choice in memory. */ }
+})
 const dateGroupExpanded = ref({})
 const sidebarWidth = ref(224)
 const detailWidth = ref(390)
@@ -428,7 +495,6 @@ const SIDEBAR_MAX = 300
 const DETAIL_MIN = 320
 const DETAIL_MAX = 520
 const COLLAPSE_DRAG_DISTANCE = 24
-let toastTimer = null
 let unsubscribeTaskManagerOpen = null
 
 const titles = {
@@ -492,12 +558,19 @@ const filteredOverdueTasks = computed(() => filterTaskTree(store.categoryOverdue
 const overdueTaskCount = computed(() => showOverdueSection.value ? store.overdueTasks.length : 0)
 const filteredTaskCount = computed(() => regularCategoryTasks.value.filter((task) => !task.filterContext).length)
 const sortOptions = [
-  { value: 'default', label: '默认顺序' },
-  { value: 'time-asc', label: '按时间正序' },
-  { value: 'time-desc', label: '按时间倒序' }
+  { value: 'time-asc', label: '时间正序' },
+  { value: 'time-desc', label: '时间倒序' }
 ]
-const sortLabel = computed(() => sortOptions.find((option) => option.value === sortMode.value)?.label || '默认顺序')
-const hasDateGroups = computed(() => isDateGroupedFilter(store.timeFilter))
+const groupOptions = [
+  { value: 'time', label: '按时间' },
+  { value: 'list', label: '按分组' }
+]
+const sortLabel = computed(() => sortOptions.find((option) => option.value === sortMode.value)?.label || '时间正序')
+const groupLabel = computed(() => groupOptions.find((option) => option.value === groupBy.value)?.label || '按时间')
+// 按时间 applies in every time view, including 全部; tasks without a date get their own 待安排 section.
+const groupedByTime = computed(() => groupBy.value === 'time')
+const groupedByList = computed(() => groupBy.value === 'list')
+const UNSCHEDULED_GROUP = 'unscheduled'
 const weekdayLabels = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 function taskDate(task) {
   const value = task.dueAt || task.startAt || task.endAt
@@ -524,22 +597,20 @@ function dateGroupLabel(key) {
   return `${date.getMonth() + 1}月${date.getDate()}日，${weekdayLabels[date.getDay()]}`
 }
 const dateGroups = computed(() => {
-  if (!hasDateGroups.value) return []
+  if (!groupedByTime.value) return []
   const buckets = new Map()
   const byId = new Map(regularCategoryTasks.value.map((task) => [task.id, task]))
   const tasks = regularCategoryTasks.value
   const matchedTasks = tasks.filter((item) => !item.filterContext)
   for (const task of matchedTasks) {
     const date = taskDate(task)
-    if (!date) continue
-    const key = localDateKey(date)
+    const key = date ? localDateKey(date) : UNSCHEDULED_GROUP
     if (!buckets.has(key)) buckets.set(key, [])
     buckets.get(key).push(task)
   }
   for (const task of matchedTasks) {
     const date = taskDate(task)
-    if (!date) continue
-    const bucket = buckets.get(localDateKey(date))
+    const bucket = buckets.get(date ? localDateKey(date) : UNSCHEDULED_GROUP)
     const includedIds = new Set(bucket.map((item) => item.id))
     let parentId = task.parentTaskId
     while (parentId) {
@@ -552,11 +623,15 @@ const dateGroups = computed(() => {
       parentId = parent.parentTaskId
     }
   }
-  const keys = [...buckets.keys()].sort((a, b) => sortMode.value === 'time-desc' ? b.localeCompare(a) : a.localeCompare(b))
+  const keys = [...buckets.keys()]
+    .filter((key) => key !== UNSCHEDULED_GROUP)
+    .sort((a, b) => sortMode.value === 'time-desc' ? b.localeCompare(a) : a.localeCompare(b))
+  // Unscheduled items need attention first, so 待安排 leads in ascending order and closes the list in descending order.
+  if (buckets.has(UNSCHEDULED_GROUP)) keys[sortMode.value === 'time-desc' ? 'push' : 'unshift'](UNSCHEDULED_GROUP)
   return keys.map((key) => ({
     key,
     stateKey: `${store.timeFilter}:${key}`,
-    label: dateGroupLabel(key),
+    label: key === UNSCHEDULED_GROUP ? '待安排' : dateGroupLabel(key),
     count: buckets.get(key).filter((task) => !task.filterContext).length,
     tasks: buckets.get(key)
   }))
@@ -567,8 +642,54 @@ function isDateGroupExpanded(key) {
 function toggleDateGroup(key) {
   dateGroupExpanded.value = { ...dateGroupExpanded.value, [key]: !isDateGroupExpanded(key) }
 }
+// 按分组：one section per sidebar list, in the sidebar's order (未分组 first).
+const listGroups = computed(() => {
+  if (!groupedByList.value) return []
+  const byId = new Map(store.tasks.map((task) => [task.id, task]))
+  const buckets = new Map()
+  for (const task of regularCategoryTasks.value.filter((item) => !item.filterContext)) {
+    const key = task.listId || 'inbox'
+    if (!buckets.has(key)) buckets.set(key, [])
+    buckets.get(key).push(task)
+  }
+  for (const task of regularCategoryTasks.value.filter((item) => !item.filterContext)) {
+    const bucket = buckets.get(task.listId || 'inbox')
+    const includedIds = new Set(bucket.map((item) => item.id))
+    let parentId = task.parentTaskId
+    while (parentId) {
+      const parent = byId.get(parentId)
+      if (!parent) break
+      if (!includedIds.has(parent.id)) {
+        bucket.push({ ...parent, filterContext: true })
+        includedIds.add(parent.id)
+      }
+      parentId = parent.parentTaskId
+    }
+  }
+  const order = new Map([...store.lists]
+    .sort((a, b) => a.id === 'inbox' ? -1 : b.id === 'inbox' ? 1 : (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0))
+    .map((list, index) => [list.id, index]))
+  return [...buckets.entries()]
+    .filter(([, items]) => items.some((item) => !item.filterContext))
+    .sort((a, b) => (order.get(a[0]) ?? 99) - (order.get(b[0]) ?? 99))
+    .map(([key, items]) => {
+      const list = store.lists.find((item) => item.id === key)
+      return {
+        key,
+        stateKey: `list:${key}`,
+        label: key === 'inbox' || !list ? '未分组' : list.name,
+        color: key === 'inbox' || !list ? '#939eaf' : list.color || '#9aa4b2',
+        count: items.filter((item) => !item.filterContext).length,
+        tasks: items
+      }
+    })
+})
 function selectSortMode(mode) {
   sortMode.value = mode
+  sortMenuOpen.value = false
+}
+function selectGroupBy(group) {
+  groupBy.value = group
   sortMenuOpen.value = false
 }
 function closeSortMenuOutside(event) {
@@ -1000,7 +1121,7 @@ async function applySidebarDrop({ taskIds, category }, contactId) {
       const action = category === 'trash' ? 'delete' : 'abandon'
       for (const task of tasks) await api.tasks[action](task.id)
       await store.load()
-      showToast(category === 'trash' ? '已移入垃圾箱' : '已放弃任务')
+      showToast(category === 'trash' ? '已删除，可在垃圾箱恢复' : '已放弃任务')
       return
     }
     if (category === 'today') {
@@ -1093,9 +1214,7 @@ function openChainForEditing({ chainId } = {}) {
 }
 
 function showToast(message) {
-  toast.value = message
-  clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { toast.value = '' }, 3200)
+  store.notify(message)
 }
 </script>
 
@@ -1137,15 +1256,19 @@ function showToast(message) {
 .task-sort-menu { position: absolute; z-index: 70; top: calc(100% + 6px); right: 0; width: 150px; padding: 4px; border: 1px solid #dfe4eb; border-radius: 6px; background: #fff; box-shadow: 0 8px 22px rgba(25, 36, 52, .16); }
 .task-sort-menu button { width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 4px; background: transparent; color: #4d5968; display: flex; align-items: center; justify-content: space-between; gap: 8px; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .task-sort-menu button:hover, .task-sort-menu button[aria-checked='true'] { background: #f0f4fa; color: #2f64d0; }
+.sort-menu-heading { padding: 5px 8px 3px; color: #8a929d; font-size: 10px; letter-spacing: .04em; }
+.sort-menu-sep { height: 1px; margin: 4px 6px; background: #e6ebf1; }
+.list-group-dot { width: 9px; height: 9px; border-radius: 3px; flex: none; }
 .view-switch { display: inline-flex; padding: 2px; border: 1px solid #dce2e9; border-radius: 6px; background: #f5f7f9; }
 .view-switch button { min-width: 55px; height: 27px; padding: 0 7px; border: 0; border-radius: 4px; background: transparent; color: #7d8794; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; cursor: pointer; }
 .view-switch button.active { color: #2f64d0; background: #fff; box-shadow: 0 1px 3px rgba(38,54,77,.13); font-weight: 650; }
 .header-icon { width: 32px; height: 32px; border: 0; border-radius: 5px; background: #f0f2f5; color: #667181; display: grid; place-items: center; cursor: pointer; }
 .header-icon.active { color: #245fce; background: #eaf1ff; }
 .filter-toggle { display: flex; align-items: center; gap: 5px; width: auto; padding: 0 9px; font-size: 12px; }
+.sort-toggle { display: flex; align-items: center; gap: 5px; width: auto; padding: 0 9px; font-size: 12px; }
 @container (max-width: 580px) {
   .view-switch button { min-width: 32px; }
-  .view-switch button span, .filter-toggle span { display: none; }
+  .view-switch button span, .filter-toggle span, .sort-toggle span { display: none; }
 }
 .header-icon.syncing :deep(svg) { animation: workspace-spin .8s linear infinite; }
 .active-filters, .task-filters { flex: none; padding: 8px 16px; border-bottom: 1px solid #e5e8ec; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

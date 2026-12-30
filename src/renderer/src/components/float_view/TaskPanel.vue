@@ -66,8 +66,8 @@
         <button v-for="task in quickActions.slice(0, 8)" :key="task.id" class="quick-row" @click="openTask(task.id)">
           <span class="status-dot" :data-status="task.status" />
           <div><strong>{{ task.title }}</strong><small>{{ quickActionLabel(task) }} · {{ task.needsCodexAttention ? '待重新安排' : (task.nextAction || task.expectedResult || task.rootTitle) }}</small></div>
-          <span>{{ formatTime(task.nextReminderAt || task.dueAt) }}</span>
-          <ChevronRight :size="15" />
+          <span class="quick-time">{{ formatTime(task.nextReminderAt || task.dueAt) }}</span>
+          <ChevronRight :size="15" class="quick-chevron" />
         </button>
         <div v-if="!quickActions.length" class="empty"><CheckCircle2 :size="28" /><strong>现在没有要您出手的事</strong><span>新事项请在 Codex 对话中交代，这里负责提醒和处理。</span></div>
       </div>
@@ -300,13 +300,16 @@ function quickActionLabel(task) {
 .primary-action:hover { background: #2f62d1; }
 .secondary-action { border: 1px solid #dce4ee; color: #647287; background: #fff; }
 .secondary-action:hover { border-color: #a9bee9; color: #2f66d6; background: #fbfdff; }
-.task-reminder { background: #fff; }
+.task-reminder { background: #fff; box-shadow: inset 0 0 0 1px #e1e6ee; }
 .task-reminder .panel-drag { min-height: 48px; height: auto; flex-basis: auto; padding: 8px 12px 8px 20px; border-bottom-color: #edf0f5; }
 .task-reminder .panel-drag > div:first-child { min-width: 0; gap: 6px; }
 .task-reminder .panel-drag strong, .header-actions { flex-shrink: 0; }
 .reminder-icon { color: #4a70b1; flex-shrink: 0; }
 .panel-drag time { color: #68788e; font-size: 11px; line-height: 1.4; }
 .task-reminder .reminder-body { padding: 0; }
+/* The popup fits its content; Windows "always show scrollbars" must not draw an empty track. Wheel scrolling still works. */
+.task-reminder .reminder-body { scrollbar-width: none; }
+.task-reminder .reminder-body::-webkit-scrollbar { width: 0; height: 0; }
 .reminder-content { padding: 22px 22px 0; display: grid; gap: 16px; }
 .reminder-content:has(.followup-form) { gap: 13px; }
 .task-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -325,19 +328,29 @@ function quickActionLabel(task) {
 .action-error { margin: 12px 0 0; color: #b24d48; font-size: 11px; }
 @media (max-width: 380px) { .reminder-content { padding: 18px 16px 0; } .task-reminder .panel-drag { padding-left: 16px; } .task-reminder .panel-drag > div:first-child { flex-wrap: wrap; gap: 4px 6px; } .panel-drag time { font-size: 10px; } .reminder-title { font-size: 20px; } }
 .workbench-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.workbench-head { height: 76px; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; }
-.workbench-head h1 { margin: 0; font-size: 18px; }
+.workbench-head { flex: none; padding: 16px 20px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.workbench-head h1 { margin: 0; color: #253247; font-size: 18px; font-weight: 650; line-height: 1.3; }
 .workbench-head p { margin: 5px 0 0; color: #8c95a1; font-size: 11px; }
-.workbench-head button { height: 30px; border: 1px solid #414751; border-radius: 5px; color: #cbd1d9; background: transparent; padding: 0 10px; font-size: 11px; }
-.quick-list { flex: 1; overflow-y: auto; border-top: 1px solid #343941; }
-.quick-row { width: 100%; min-height: 60px; padding: 8px 16px; border: 0; border-bottom: 1px solid #30353c; background: transparent; color: inherit; display: grid; grid-template-columns: 10px 1fr auto 16px; gap: 10px; align-items: center; text-align: left; }
-.quick-row:hover { background: #262a30; }
-.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #6d7784; }
-.status-dot[data-status='doing'] { background: #52a889; }
+.workbench-head button { flex: none; height: 30px; padding: 0 11px; border: 1px solid #dce4ee; border-radius: 8px; color: #4a6fa8; background: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+.workbench-head button:hover { border-color: #a9bee9; color: #2f66d6; background: #fbfdff; }
+/* Reminder centre rows share the light theme of the rest of the panel. */
+.quick-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 10px; display: grid; align-content: start; gap: 2px; scrollbar-width: thin; scrollbar-color: #d4dbe5 transparent; }
+.quick-row { width: 100%; min-height: 56px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; box-shadow: inset 0 -1px 0 #eef1f5; color: inherit; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto 14px; gap: 10px; align-items: center; text-align: left; cursor: pointer; transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease; }
+.quick-row:last-child { box-shadow: none; }
+.quick-row:hover, .quick-row:focus-visible { background: #eef3fc; border-color: #d9e3f6; box-shadow: none; outline: none; }
 .quick-row div { display: grid; gap: 4px; min-width: 0; }
-.quick-row strong { font-size: 13px; overflow-wrap: anywhere; }
-.quick-row small, .quick-row > span { color: #89929e; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.empty { height: 260px; display: grid; place-content: center; justify-items: center; text-align: center; gap: 8px; color: #78818d; }
-.empty strong { color: #c4cad2; font-size: 13px; }
+.quick-row strong { color: #253247; font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.quick-row:hover strong { color: #245fce; }
+.quick-row small { color: #626f81; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick-time { color: #5b6a7e; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.quick-chevron { color: #a0a8b3; transition: color 120ms ease, transform 120ms ease; }
+.quick-row:hover .quick-chevron { color: #376fe8; transform: translateX(1px); }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #a9b2bd; }
+.status-dot[data-status='doing'] { background: #52a889; }
+.status-dot[data-status='paused'] { background: #d9a441; }
+.status-dot[data-status='pending_review'] { background: #e08a3c; }
+.empty { height: 260px; display: grid; place-content: center; justify-items: center; text-align: center; gap: 8px; color: #8c95a1; }
+.empty svg { color: #52a889; }
+.empty strong { color: #4a5360; font-size: 13px; }
 .empty span { font-size: 11px; }
 </style>
