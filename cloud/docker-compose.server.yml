@@ -67,7 +67,7 @@ services:
       ALLOW_INSECURE_LOOPBACK_OIDC: "true"
       CLOUD_PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
       MCP_PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
-      BOSSTODO_SKILLS_URL: ${BOSSTODO_SKILLS_URL:-https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.7/BossTodo-Skills-3.0.7.zip}
+      BOSSTODO_SKILLS_URL: ${BOSSTODO_SKILLS_URL:-https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.8/BossTodo-Skills-3.0.8.zip}
       BOSSTODO_SKILLS_SHA256: ${BOSSTODO_SKILLS_SHA256:-3204c417b3a127fc23ce4290d799bbf8c4cc858ee6ed9dd6b8e2c7e21422df77}
       CLOUD_REGION: ${CLOUD_REGION:-aliyun-cn}
       OBSERVABILITY_TOKEN: ${OBSERVABILITY_TOKEN:?OBSERVABILITY_TOKEN is required}

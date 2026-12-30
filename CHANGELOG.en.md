@@ -2,6 +2,11 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
+## [3.0.8] - 2026-12-30 · Stable
+
+- The floating entry now fills its square with the brand icon, without an outer white border or frame, retaining the blue background, white speech bubble and orange check.
+- The count badge remains overlaid in the top-right corner without shrinking the icon. Single-click opens the reminder list, double-click opens task management, and dragging moves the entry.
+
 ## [3.0.7] - 2026-12-30 · Stable
 
 - Task cards carry one context line under the title: a "Waiting for …" chip when a predecessor blocks the item, otherwise the source excerpt. The repeated "N predecessors", "Waiting for completion" and "Unlocks after completion" lines are gone, and blocked titles keep their normal colour.

@@ -8,7 +8,7 @@
 
 把这句话交给 **Codex、Claude Code、WorkBuddy** 等兼容的 AI 助手。助手通过 MCP 把负责人、交付时间和提醒记进 BossTodo。明天四点，桌面提醒你找小王。要是他说“再等半小时”，点一下「已联系，等回复」，四点半再提醒，前面的进展都留在同一件事里。
 
-[下载 Windows x64 正式版](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.7/BossTodo.Setup.3.0.7.exe) · [下载 AI 秘书 Skill](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.7/BossTodo-Skills-3.0.7.zip) · [接入指南](docs/AGENT-INSTALL.md) · [更新日志](CHANGELOG.md)
+[下载 Windows x64 正式版](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.8/BossTodo.Setup.3.0.8.exe) · [下载 AI 秘书 Skill](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-3.0.8/BossTodo-Skills-3.0.8.zip) · [接入指南](docs/AGENT-INSTALL.md) · [更新日志](CHANGELOG.md)
 
 ![BossTodo 工作台：今天的会议、委派和客户提案](https://github.com/AlexXia007/BossTodo-desktop/releases/download/boss-todo-ui-2026-12-25/01-workspace-meeting.png)
 

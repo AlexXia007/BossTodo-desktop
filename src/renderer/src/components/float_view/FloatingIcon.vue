@@ -88,11 +88,13 @@ function start(event) {
 </script>
 
 <style scoped>
-/* The square logo fills the entry and wears a white ring that hugs its edges.
-   The count badge is an overlay pinned to the window corner, so it never takes
-   space away from the logo. */
-.floating-icon { pointer-events: auto !important; -webkit-app-region: no-drag; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: #fff !important; color: #fff !important; display: grid; place-items: center; position: relative; opacity: 1 !important; }
-.floating-icon img { width: calc(100% - 5px); height: calc(100% - 5px); display: block; border-radius: 26%; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+/* The square logo fills the whole entry with no frame around it. The floating
+   window stays opaque on purpose (a transparent one can lose its content on
+   some Windows desktops), so the gradient only peeks through the logo's own
+   rounded corners and matches the logo edges. The count badge is an overlay
+   pinned to the window corner, so it never takes space away from the logo. */
+.floating-icon { pointer-events: auto !important; -webkit-app-region: no-drag; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: linear-gradient(135deg, #1d59fe, #123ca6) !important; color: #fff !important; display: grid; place-items: center; position: relative; opacity: 1 !important; }
+.floating-icon img { width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .floating-icon small { position: absolute; right: 0; top: 0; z-index: 1; box-sizing: border-box; min-width: 17px; height: 17px; padding: 0 4px; border: 1.5px solid #fff; border-radius: 9px; background: #d9483f; color: #fff; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(16,24,48,.28); }
 .mini-timer { cursor: grab; user-select: none; }
 .mini-timer.dragging { cursor: grabbing; }
