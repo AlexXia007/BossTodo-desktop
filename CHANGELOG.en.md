@@ -2,6 +2,13 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
+## [3.0.7] - 2026-12-30 · Stable
+
+- Task cards carry one context line under the title: a "Waiting for …" chip when a predecessor blocks the item, otherwise the source excerpt. The repeated "N predecessors", "Waiting for completion" and "Unlocks after completion" lines are gone, and blocked titles keep their normal colour.
+- Time and status sit right after the title. "To do" is no longer shown; In progress, Paused and Pending review still are. Overdue times are red, other times keep the normal colour.
+- The assignee always sits at the far right of the card with a person icon: "Boss" when you own it, the contact's name when it is delegated.
+- Predecessors and successors form one cluster in the list, placed where the predecessor sits and ordered predecessor → successor; in descending order the cluster position flips while the inner order stays.
+
 ## [3.0.6] - 2026-12-30 · Stable
 
 - The AI secretary Skill moves to 1.1.0 and is scrubbed: real names, companies and projects in its examples are replaced with placeholders, so sharing the Skill no longer exposes private information.
