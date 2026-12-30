@@ -64,6 +64,36 @@ function compareTasks(a, b) {
   return Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)) || a.sortOrder - b.sortOrder
 }
 
+// Related items stay together: a chain of predecessors and successors is placed
+// where its first step sits and keeps its top-to-bottom order inside the group.
+function orderClusters(items) {
+  const groups = new Map()
+  for (const [index, task] of items.entries()) {
+    const key = chainLayout.value.metaById.get(task.id)?.chainId || `task:${task.id}`
+    if (!groups.has(key)) groups.set(key, { key, items: [], index, pinned: false })
+    const group = groups.get(key)
+    group.items.push(task)
+    group.pinned = group.pinned || Boolean(task.isPinned)
+  }
+  for (const group of groups.values()) {
+    if (group.key.startsWith('task:')) {
+      group.anchor = taskSortTime(group.items[0])
+      continue
+    }
+    const chain = chainLayout.value.chains.get(group.key)
+    const rank = new Map(chain.orderedIds.map((id, position) => [id, position]))
+    group.items.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
+    group.anchor = taskSortTime(group.items[0])
+  }
+  const direction = props.sortMode === 'time-desc' ? -1 : 1
+  return [...groups.values()]
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned)
+      || Number(a.anchor === null) - Number(b.anchor === null)
+      || ((a.anchor ?? 0) - (b.anchor ?? 0)) * direction
+      || a.index - b.index)
+    .flatMap((group) => group.items)
+}
+
 const displayItems = computed(() => {
   const tasks = props.flat ? props.tasks.filter((task) => !task.filterContext) : props.tasks
   const allowed = new Set(tasks.map((task) => task.id))
@@ -85,7 +115,7 @@ const displayItems = computed(() => {
     items.forEach((item) => sort(item.children))
   }
   sort(roots)
-  return roots
+  return orderClusters(roots)
 })
 
 async function revealTask(taskId) {

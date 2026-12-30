@@ -1,7 +1,7 @@
 <script setup>
 import { ownerDisplayName } from '@/composables/userAddress'
 import { computed, onBeforeUnmount, shallowRef } from 'vue'
-import { Check, ChevronRight, CornerDownRight, GripVertical, GitBranch, LockKeyhole, LockKeyholeOpen, Pin } from 'lucide-vue-next'
+import { Check, ChevronRight, GripVertical, LockKeyhole, LockKeyholeOpen, Pin } from 'lucide-vue-next'
 import { useBossStore } from '@/store/bossStore'
 import TaskRelations from './TaskRelations.vue'
 import { isTaskOverdue, scheduleModeForTask } from '@/utils/schedule-time'
@@ -19,7 +19,6 @@ const props = defineProps({
   hierarchyEnabled: { type: Boolean, default: true },
   reorderEnabled: { type: Boolean, default: false },
   dragState: { type: Object, required: true },
-  breadcrumb: { type: String, default: '' },
   dependencyMeta: { type: Object, default: null },
   chainId: { type: String, default: '' },
   chainPosition: { type: Number, default: 0 },
@@ -52,6 +51,11 @@ const activeDropMode = computed(() => {
   return props.dragState.mode
 })
 const isOverdue = computed(() => isTaskOverdue(props.task))
+// The lock on a card is explained once, by the "等待" chip; when no blocker
+// can be named the title keeps its lock icon.
+const waitingChip = computed(() => props.task.isLocked
+  && (props.task.blockingTasks || []).some((item) => !item.isDeleted && !item.isAbandoned))
+const relationSummary = computed(() => waitingChip.value || (props.flat && props.hasChildren))
 const incompleteRequiredChildren = computed(() => store.tasks.filter((task) => task.parentTaskId === props.task.id)
   .filter((child) => child.isRequired && !child.isDeleted && !child.isAbandoned && child.status !== 'done').length)
 const dueLabel = computed(() => {
@@ -336,23 +340,19 @@ onBeforeUnmount(cancelPointerDrag)
           <GripVertical :size="15" />
         </span>
         <Pin v-if="task.isPinned" :size="13" class="pin-icon" />
-        <LockKeyhole v-if="task.isLocked" :size="13" class="lock-icon" />
+        <LockKeyhole v-if="task.isLocked && !waitingChip" :size="13" class="lock-icon" />
         <span class="task-title">{{ task.title }}</span>
       </div>
-      <div v-if="(!flat && ((!chainId && dependencyMeta) || breadcrumb)) || task.detail" class="task-subline">
-        <span v-if="!flat && !chainId && dependencyMeta" class="dependency-badge" :title="dependencyMetaTitle">
-          <GitBranch :size="12" />{{ dependencyMeta.linear ? `第 ${dependencyMeta.step} 步 / 共 ${dependencyMeta.total} 步` : dependencyMetaTitle }}
-        </span>
-        <span v-if="!flat && breadcrumb" class="breadcrumb"><CornerDownRight :size="12" />所属事项：{{ breadcrumb }}</span>
+      <div v-if="task.detail && !relationSummary" class="task-subline">
         <span v-if="detailPreviewText(task.detail)" class="detail-preview">{{ detailPreviewText(task.detail) }}</span>
       </div>
-      <TaskRelations :task="task" :show-parent="flat && level === 0" :show-children="flat" @select="emit('view-task', $event)" />
+      <TaskRelations :task="task" :show-children="flat" @select="emit('view-task', $event)" />
     </div>
 
     <div class="task-meta">
-      <span v-if="ownerDisplayName(task)" class="owner" :title="ownerDisplayName(task)">{{ ownerDisplayName(task) }}</span>
+      <span v-if="task.ownerType !== 'boss' && ownerDisplayName(task)" class="owner" :title="ownerDisplayName(task)">{{ ownerDisplayName(task) }}</span>
       <span v-if="task.dueAt" class="due" :class="{ overdue: isOverdue }">{{ dueLabel }}</span>
-      <span class="status" :data-status="task.status">{{ statusLabel }}</span>
+      <span v-if="task.status !== 'todo'" class="status" :data-status="task.status">{{ statusLabel }}</span>
       <span v-if="chainId && chainPosition === 1" class="chain-inline-control">
         <span class="chain-summary">{{ chainSummary }}</span>
         <button
@@ -415,7 +415,6 @@ onBeforeUnmount(cancelPointerDrag)
   100% { transform: scale(1); }
 }
 :global(body.task-pointer-dragging) { cursor: grabbing !important; user-select: none !important; }
-.task-row.locked .task-title { color: #7b8492; }
 .task-row.has-children .task-title { font-weight: 600; }
 .icon-button, .completion-box { border: 0; background: transparent; padding: 0; display: grid; place-items: center; }
 .disclosure { position: relative; z-index: 2; width: 20px; height: 24px; color: #8b93a1; }
@@ -435,10 +434,6 @@ onBeforeUnmount(cancelPointerDrag)
 .task-title { font-size: 15px; line-height: 1.42; color: #20242b; overflow-wrap: anywhere; }
 .lock-icon { color: #949ba7; flex: none; }
 .task-subline { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 5px; color: #8a929f; font-size: 12px; min-width: 0; }
-.dependency-badge, .dependency-wait { display: inline-flex; align-items: center; gap: 3px; flex: none; white-space: nowrap; }
-.dependency-badge { color: #4968a7; font-weight: 600; }
-.dependency-wait { color: #a15b35; }
-.breadcrumb { flex: none; color: #536276; display: inline-flex; align-items: center; gap: 3px; }
 .detail-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-meta { display: flex; align-items: center; gap: 8px; padding-left: 12px; }
 .chain-inline-control { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; color: #8a94a2; opacity: .72; transition: opacity 120ms ease; }
