@@ -68,7 +68,7 @@ function viewTask(taskId) {
 .task-relations { margin-top: 4px; min-width: 0; font-size: 12px; line-height: 1.5; }
 .relation-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 8px; border: 0; border-radius: 9px; background: #f1f3f6; color: #5c6573; font: inherit; text-align: left; cursor: pointer; }
 .relation-chip:hover, .relation-chip:focus-visible { background: #e8edf5; color: #245fce; }
-.relation-chip svg { flex: none; color: #7b8492; }
+.relation-chip svg { flex: none; color: #c28b2c; }
 .relation-chip b { font-weight: 500; color: #3f4754; min-width: 0; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .relation-chip .more { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a929f; }
 .overdue-children { color: #b4473d; }

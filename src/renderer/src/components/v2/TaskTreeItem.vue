@@ -1,7 +1,7 @@
 <script setup>
 import { ownerDisplayName } from '@/composables/userAddress'
 import { computed, onBeforeUnmount, shallowRef } from 'vue'
-import { Check, ChevronRight, GripVertical, LockKeyhole, LockKeyholeOpen, Pin } from 'lucide-vue-next'
+import { Check, ChevronRight, GripVertical, LockKeyhole, LockKeyholeOpen, Pin, UserRound } from 'lucide-vue-next'
 import { useBossStore } from '@/store/bossStore'
 import TaskRelations from './TaskRelations.vue'
 import { isTaskOverdue, scheduleModeForTask } from '@/utils/schedule-time'
@@ -342,6 +342,8 @@ onBeforeUnmount(cancelPointerDrag)
         <Pin v-if="task.isPinned" :size="13" class="pin-icon" />
         <LockKeyhole v-if="task.isLocked && !waitingChip" :size="13" class="lock-icon" />
         <span class="task-title">{{ task.title }}</span>
+        <span v-if="task.dueAt || task.startAt || task.endAt" class="due due-inline" :class="{ overdue: isOverdue }">{{ dueLabel }}</span>
+        <span v-if="task.status !== 'todo'" class="status status-inline" :data-status="task.status">{{ statusLabel }}</span>
       </div>
       <div v-if="task.detail && !relationSummary" class="task-subline">
         <span v-if="detailPreviewText(task.detail)" class="detail-preview">{{ detailPreviewText(task.detail) }}</span>
@@ -350,9 +352,10 @@ onBeforeUnmount(cancelPointerDrag)
     </div>
 
     <div class="task-meta">
-      <span v-if="task.ownerType !== 'boss' && ownerDisplayName(task)" class="owner" :title="ownerDisplayName(task)">{{ ownerDisplayName(task) }}</span>
-      <span v-if="task.dueAt" class="due" :class="{ overdue: isOverdue }">{{ dueLabel }}</span>
-      <span v-if="task.status !== 'todo'" class="status" :data-status="task.status">{{ statusLabel }}</span>
+      <span class="owner" :title="`负责人：${ownerDisplayName(task) || '未指定'}`">
+        <UserRound :size="13" aria-hidden="true" />
+        <span>{{ ownerDisplayName(task) || '未指定' }}</span>
+      </span>
       <span v-if="chainId && chainPosition === 1" class="chain-inline-control">
         <span class="chain-summary">{{ chainSummary }}</span>
         <button
@@ -428,24 +431,26 @@ onBeforeUnmount(cancelPointerDrag)
 .completion-box.done { background: #376fe8; border-color: #376fe8; }
 .completion-box:disabled { opacity: .45; }
 .task-copy { min-width: 0; }
-.task-title-line { display: flex; gap: 5px; align-items: center; min-width: 0; }
+.task-title-line { display: flex; flex-wrap: wrap; gap: 5px 8px; align-items: baseline; min-width: 0; }
 .chain-reorder-handle { width: 18px; height: 22px; margin-left: -3px; color: #78869a; display: grid; place-items: center; cursor: grab; flex: none; }
 .chain-reorder-handle:active { cursor: grabbing; }
-.task-title { font-size: 15px; line-height: 1.42; color: #20242b; overflow-wrap: anywhere; }
+.task-title { min-width: 0; font-size: 15px; line-height: 1.42; color: #20242b; overflow-wrap: anywhere; }
 .lock-icon { color: #949ba7; flex: none; }
 .task-subline { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 5px; color: #8a929f; font-size: 12px; min-width: 0; }
 .detail-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-meta { display: flex; align-items: center; gap: 8px; padding-left: 12px; }
+.task-meta { display: flex; align-items: center; justify-self: end; gap: 8px; padding-left: 12px; min-width: max-content; }
 .chain-inline-control { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; color: #8a94a2; opacity: .72; transition: opacity 120ms ease; }
 .task-row:hover .chain-inline-control, .chain-unlocked .chain-inline-control { opacity: 1; }
 .chain-summary { font-size: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chain-lock { width: 24px; height: 24px; border: 0; border-radius: 4px; background: transparent; color: #8a94a2; display: grid; place-items: center; }
 .chain-lock.active, .chain-lock:hover:not(:disabled) { color: #245fce; background: #edf3ff; }
 .chain-lock:disabled { color: #b3bac4; }
-.owner { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #5c6573; font-size: 12px; }
-.due { color: #697386; font-size: 12px; font-variant-numeric: tabular-nums; }
+.owner { display: inline-flex; align-items: center; gap: 4px; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #5c6573; font-size: 12px; }
+.owner svg { flex: none; color: #7d899a; }
+.due { color: #697386; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .due.overdue { color: #c2413b; }
-.status { font-size: 11px; color: #647083; min-width: 44px; text-align: right; }
+.due-inline, .status-inline { flex: none; }
+.status { font-size: 11px; color: #647083; min-width: 0; white-space: nowrap; }
 .status[data-status='doing'] { color: #176b52; }
 .status[data-status='pending_review'] { color: #8a5b12; }
 .status[data-status='paused'] { color: #8a6360; }
