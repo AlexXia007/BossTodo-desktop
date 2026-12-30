@@ -14,6 +14,7 @@
 读取依赖 `references/api.md`，使用 `plan.contacts/tasks/actions`。新建先查询、内部 `preview_task_plan` 再 `commit_task_plan`；输入以实际 tools/list 为准。
 
 - 简单事项：`confirmationMode: "direct_instruction"`，加完整真实 `userInstruction`。
+- 标题不写时间、不写“拿到结果”式废话收尾，默认不超过 8 个汉字；背景写入 `detail`，结果写入 `expectedResult`，提交前用 `scripts/check_task_titles.py` 校验。
 - 复杂预览确认或明确执行选项“1”：`confirmationMode: "conversation"`。局部身份选择不授权整份计划。
 - 联系人保存和任务创建是两个确认作用域；同一原话若只授权保存联系人，不创建任务。
 - 真正联系人负责人必须绑定 `ownerContactId`；提醒位于对应 tasks 项的 `reminders`，不能用任务时间替代。

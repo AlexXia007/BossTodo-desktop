@@ -2,6 +2,12 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
+## [3.0.6] - 2026-12-30 · Stable
+
+- The AI secretary Skill moves to 1.1.0 and is scrubbed: real names, companies and projects in its examples are replaced with placeholders, so sharing the Skill no longer exposes private information.
+- The Skill self-check now reports `sensitive_term` and blocks publishing when a real name slips in; the script keeps only digests and no longer contains the names themselves.
+- New title rules: a task title states "subject + precise action + item", 8 Chinese characters by default, with time kept in the due date and reminders; `check_task_titles.py` validates titles before submission, and the eval set grows to 41.
+
 ## [3.0.5] - 2026-12-30 · Stable
 
 - The sidebar "Lists" section collapses from a chevron on the right like "Archive", and the add button sits right after the "Lists" label; groups can be reordered by press-and-hold and dragging up or down (Inbox stays first); new groups automatically get colours in red, orange, yellow, green, cyan, blue, purple order, then further hue sets.

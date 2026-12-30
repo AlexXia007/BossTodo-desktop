@@ -4,6 +4,7 @@ dist/
 tmp/
 output/
 coverage/
+__pycache__/
 *.log
 *.db
 *.db-*

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -33,6 +34,7 @@ REQUIRED_FILES = [
     "references/security-review.md",
     "evals/evals.json",
     "scripts/check_secretary_skill.py",
+    "scripts/check_task_titles.py",
     "references/simple-task-authorization.md",
     "references/confirmation-and-mutation.md",
     "references/response-templates.md",
@@ -63,6 +65,9 @@ REQUIRED_TERMS = {
         "save_automatic_memory",
         "personalization.version",
         "sourceText",
+        "8 个汉字",
+        "标题不写时间",
+        "check_task_titles.py",
     ],
     "references/professional-secretary-research.md": [
         "高阶秘书",
@@ -157,18 +162,22 @@ REQUIRED_TERMS = {
         "sourceText",
         "PERSONALIZATION_CONFLICT",
     ],
+    "references/security-review.md": [
+        "脱敏",
+        "sensitive_term",
+    ],
 }
 
 EVAL_PROMPT_TERMS = [
-    "提醒我开始做联想的合同",
-    "联想的合同这两天跟一下",
-    "王超峰",
-    "王朝峰",
-    "美院后台配置",
+    "提醒我开始做甲公司的合同",
+    "甲公司的合同这两天跟一下",
+    "张伟",
+    "张玮",
+    "乙公司后台配置",
     "报价单明天下午",
     "小王以后都负责报价单",
     "飞书表格",
-    "我来做一下美院合同",
+    "我来做一下乙公司合同",
     "小王周三把报价单准备好",
     "张三已经把合同初稿交了",
     "这版报价我看了不行",
@@ -181,6 +190,31 @@ SECRET_PATTERNS = [
     re.compile(r"xox[baprs]-[A-Za-z0-9-]{20,}"),
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |)PRIVATE KEY-----"),
 ]
+
+# Names, companies and projects from private cases must never return to a
+# Skill that is shared with other users. Only SHA-256 digests are stored
+# here so this file does not republish the terms it guards against.
+SENSITIVE_TERM_DIGESTS = {
+    "0a86334192a3833659d871360cf0214062ab3eb1fb25e18618bf53281ff81a5c",
+    "123a5d5d65d45bd2cba1b611a3816eb8f41e15e85ea85a402d9dd815fe2b943e",
+    "26426a6346f5a094a02da466accace483abf4cfa6a6802e29e00ca5ffd959333",
+    "2a7cafec22e9a4baeb1e9d218efdb756c31ad6aea3d8b6925151e5d3076a4577",
+    "37a0a7cb288bb64628052cd22ee9cc57a4d6b385e7afd71fce9e7868b4afca2d",
+    "536bc8fc40cad38c22561e853239f0350e6defa6eec20ecc6e058f2abb9a4bb7",
+    "6e9c21fae0104dfcc99fee21fe7c99d73dfc2df57edeb576699ad9900249f221",
+    "7673aff000fac8e4b60358c8e27ece36c51f6affb37287285a4acc487ef59ec1",
+    "7d75cc888fe5f225c6b5e7e83775516d21f551d5e6aac200baf7bc4e2e2e52f4",
+    "8471f10d58dfbf99acca06de78dcc35e8263460830aabf61158b8c15231a35ff",
+    "89ce18575d71f19abbcd647bf96650624a06b000d53d6bed1fb9304a3a406ce0",
+    "941b61cb97d679016ad7b6389b738ff3647bef705007af0e370b127e1e9bb4b1",
+    "b9ebad28d2b58e7ee25386ee1aca8efa3e500b0974a409f4211cecbe85ea8b4e",
+    "cc26ab1b321721b9e29636a0a185113a7ee83294a5ef400d5ef535bc07e1dc56",
+    "f54437c532ecb7f6c17967b069929b71fa63e4834bcc9845407766b700240efd",
+    "f8be3808fa2ef186a1c75a8766b83e5f8163cb035d987d69403e4a40d940ab88",
+    "f9a70efc3b159f2214ae9c592dddd7fc365427c974c2d83224fe2282547a162c",
+}
+SENSITIVE_TERM_LENGTHS = (2, 3, 4)
+CJK_RUN = re.compile(r"[\u4e00-\u9fff]+")
 
 TEXT_SUFFIXES = {".md", ".json", ".py", ".yaml", ".yml", ".txt"}
 
@@ -292,6 +326,32 @@ def check_secret_patterns(paths: list[Path], issues: list[str]) -> None:
                 add_issue(issues, "possible_secret", f"{rel} 命中 {pattern.pattern}")
 
 
+def line_has_sensitive_term(line: str) -> bool:
+    for run in CJK_RUN.findall(line):
+        for size in SENSITIVE_TERM_LENGTHS:
+            for start in range(0, len(run) - size + 1):
+                digest = hashlib.sha256(run[start : start + size].encode("utf-8")).hexdigest()
+                if digest in SENSITIVE_TERM_DIGESTS:
+                    return True
+    return False
+
+
+def check_public_release(root: Path, issues: list[str]) -> None:
+    for path in root.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".md", ".json", ".py"}:
+            continue
+        if "__pycache__" in path.parts:
+            continue
+        for number, line in enumerate(read_text(path).splitlines(), start=1):
+            if line_has_sensitive_term(line):
+                add_issue(
+                    issues,
+                    "sensitive_term",
+                    f"{path.relative_to(root).as_posix()}:{number} 含真实人名、公司或项目名，发布前请改为占位符",
+                )
+
+
+
 def run(root: Path) -> dict[str, Any]:
     root = root.resolve()
     issues: list[str] = []
@@ -305,6 +365,7 @@ def run(root: Path) -> dict[str, Any]:
     check_mcp_navigation(root, issues)
     eval_count = check_evals(root, issues, warnings)
     check_secret_patterns([p for p in root.rglob("*") if p.is_file() and "冲突文件" not in p.name], issues)
+    check_public_release(root, issues)
 
     return {
         "ok": not issues,

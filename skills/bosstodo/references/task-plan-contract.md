@@ -12,6 +12,7 @@ MCP `get_context` 读取账号、默认空间和时间，`search_tasks` 查重�
 
 ## 最小任务树
 
+- 标题只写“对象 + 精确动作 + 事项”，默认不超过 8 个汉字，必要信息齐全时可以更长；时间词和“拿到结果”式废话收尾禁止进标题，背景与原话写入 `detail`，结果写入 `expectedResult`。预览后先运行 `python -X utf8 scripts/check_task_titles.py <plan.json>`。
 - 未指定负责人时 `ownerType` 默认 `boss`；只在明确指派真实联系人时使用 `contact`。子任务和主任务分别确定责任，层级移动不改变负责人。
 - 一个动作一个结果保持单任务；不要机械过度拆分。多个材料由同一人一次交付，用 `detailMode: checklist` 和 `detailItems`。
 - 只有独立责任、时间、状态或依赖才建子任务；`parentKey` 指父任务，`dependsOn` 指真实前置 key。并行任务不虚设依赖。

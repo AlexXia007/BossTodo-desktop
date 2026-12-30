@@ -52,7 +52,7 @@ for (const relativeRoot of skillRoots) {
   };
   walk(relativeRoot);
 }
-assert.equal(skillFiles, 27);
+assert.equal(skillFiles, 28);
 const docs = fs.readFileSync('docs/AGENT-INSTALL.md', 'utf8');
 assert(docs.includes('BOSSTODO_MCP_TOKEN'));
 assert(docs.includes('[mcp_servers.bosstodo]'));
