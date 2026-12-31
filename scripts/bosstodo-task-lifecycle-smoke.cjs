@@ -71,12 +71,45 @@ async function main() {
     assert.match(result.receipt, /已改到/)
     pass('改期 moves the reminder and lets it fire again')
 
+    const pausedByUser = await service.createTask({ title: '暂停后回到待办' })
+    await service.startTask(pausedByUser.id)
+    const returnedToTodo = await service.pauseTask(pausedByUser.id)
+    assert.equal(returnedToTodo.status, 'todo')
+    assert((await repository.listEvents(pausedByUser.id)).some((event) => event.eventType === 'paused'))
+    await assert.rejects(() => service.updateTask(pausedByUser.id, { status: 'paused' }), /事项状态无效/)
+    pass('暂停操作保留按钮事件，但实质状态回到待办中并拒绝 paused 状态')
+
     // Successors are ordinary tasks that depend on the current one.
     const successor = await service.createTask({ title: 'Follow up', dependencyIds: [parent.id] })
     const reloaded = await service.getTask(successor.id)
     assert.deepEqual(reloaded.dependencyIds, [parent.id])
     await assert.rejects(() => service.updateTask(parent.id, { dependencyIds: [successor.id] }), /循环依赖/)
     pass('follow-ups depend on the current task and cycles are rejected')
+
+    const legacyActive = await service.createTask({ title: '迁移旧暂停状态' })
+    const legacyCompleted = await service.createTask({ title: '迁移旧完成恢复状态' })
+    await repository.db.run("UPDATE tasks SET status = 'paused' WHERE id = ?", legacyActive.id)
+    await repository.db.run("UPDATE tasks SET status = 'done', status_before_done = 'paused' WHERE id = ?", legacyCompleted.id)
+    // Reproduce an already-synchronized old profile, not only an unbound database.
+    const binding = { serverUrl: 'https://sync.example.test', issuer: 'https://identity.example.test',
+      accountId: 'legacy-account', subject: 'legacy-account', spaceId: 'legacy-space', deviceId: 'legacy-device' }
+    await repository.sync.bind(binding, { consent: true, uploadExisting: true })
+    for (const operation of await repository.sync.pending()) {
+      await repository.sync.acknowledge(operation.operationId, operation.changes.map(change => ({
+        table: change.table, key: change.key, value: change.after, version: 1
+      })))
+    }
+    const databasePath = path.join(directory, 'lifecycle.db')
+    await repository.close()
+    const migratedRepository = new Repository(databasePath)
+    await migratedRepository.initialize()
+    assert.equal((await migratedRepository.getTask(legacyActive.id)).status, 'todo')
+    assert.equal((await migratedRepository.getTask(legacyCompleted.id)).statusBeforeDone, 'todo')
+    const migration = (await migratedRepository.sync.pending())[0]
+    assert(migration.changes.some(change => change.before?.status === 'paused' && change.after?.status === 'todo'))
+    require('../src/shared/sync-contract').validateOperation(migration)
+    await migratedRepository.close()
+    pass('启动迁移将旧事项和完成恢复状态中的 paused 归一为待办中')
 
     console.log(JSON.stringify({ ok: true, checks }))
   } finally {

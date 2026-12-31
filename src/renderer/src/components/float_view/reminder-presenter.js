@@ -64,6 +64,44 @@ export function reminderCopy(reminder = {}) {
     && reminder.ownerName ? `${reminder.ownerName}负责` : '' }
 }
 
+export function reminderTaskContext(reminder = {}, contacts = [], lists = [], userName = '老板') {
+  const contactsById = new Map(contacts.map((contact) => [contact.id, contact]))
+  const ownerContact = reminder.ownerContactId ? contactsById.get(reminder.ownerContactId) : null
+  const ownerName = reminder.ownerType === 'contact'
+    ? reminder.ownerName || ownerContact?.name || '未指定'
+    : userName || '老板'
+
+  const collaboratorEntries = (Array.isArray(reminder.participants) ? reminder.participants : [])
+    .filter((item) => item?.role === 'collaborator')
+  const seenCollaborators = new Set()
+  const collaborators = collaboratorEntries.filter((item) => {
+    const key = item.contactId || item.name || item.id
+    if (!key || seenCollaborators.has(key)) return false
+    seenCollaborators.add(key)
+    return true
+  })
+  const collaboratorNames = collaborators
+    .map((item) => item.name || contactsById.get(item.contactId)?.name || '')
+    .filter(Boolean)
+  const collaboratorLabel = !collaborators.length
+    ? '无'
+    : collaboratorNames.length === collaborators.length
+      ? collaboratorNames.join('、')
+    : collaboratorNames.length
+      ? `${collaboratorNames.join('、')} 等 ${collaborators.length} 人`
+      : `${collaborators.length} 人`
+  const groupName = lists.find((list) => list.id === reminder.listId)?.name || '收集箱'
+
+  return {
+    ownerName,
+    collaboratorLabel,
+    collaboratorTitle: collaboratorNames.length
+      ? collaboratorNames.join('、')
+      : collaborators.length ? `${collaborators.length} 位协作人` : '无协作人',
+    groupName
+  }
+}
+
 export function reminderTiming(reminder) {
   if (!reminder?.remindAt) return ''
   const date = new Date(reminder.remindAt)

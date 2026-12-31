@@ -363,7 +363,7 @@ function participantLabels(task) {
     .filter(Boolean)
 }
 function statusLabel(task) {
-  return ({ todo: '待办中', doing: '进行中', paused: '已暂停', pending_review: '待验收', done: '已完成' }[task.status] || '未开始')
+  return ({ todo: '待办中', doing: '进行中', pending_review: '待验收', done: '已完成' }[task.status] || '未开始')
 }
 function statusTitle(task) {
   const risk = isRisk(task) ? '；已超过计划时间' : ''
@@ -462,7 +462,6 @@ function formatDateTime(value) {
 .status-icon.status-done { border-color: #378369; background: #378369; }
 .status-icon.status-doing { border-color: #376fe8; color: #376fe8; }
 .status-icon.status-pending_review { border-color: #b98432; color: #b98432; }
-.status-icon.status-paused { border-color: #929baa; color: #929baa; }
 .status-icon.status-todo { color: #9aa4b0; }
 .node-main { min-width: 0; padding: 3px 0; border: 0; background: transparent; display: grid; gap: 4px; text-align: left; }
 .node-main:hover strong { color: #2c63d2; }
@@ -471,7 +470,6 @@ function formatDateTime(value) {
 .node-meta { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .node-status { flex: none; font-size: 11px; color: #4d6a9c; white-space: nowrap; }
 .node-status[data-status='doing'] { color: #23795b; }
-.node-status[data-status='paused'] { color: #6c7484; }
 .node-status[data-status='pending_review'] { color: #9b741d; }
 .node-status[data-status='done'] { color: #547963; }
 .owner-chip, .meta-chip { display: inline-flex; align-items: center; gap: 3px; max-width: 105px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a929d; font-size: 10px; }

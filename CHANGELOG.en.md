@@ -2,10 +2,15 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
-## Unreleased
+## [3.0.9] - 2027-01-01 · Stable
 
-- Check for updates on startup and daily while running. New versions download in the background; the top-left dot opens the update section in General settings, where installation requires an explicit click.
-- Narrow the app rail to 60px and use 160px as the default and minimum task navigation width, retaining resize and drag-to-collapse.
+- Check for updates at startup and daily; download new versions automatically, with a sidebar indicator and installation after a click.
+- Narrow the app rail and task navigation while retaining resize and collapse.
+- Abandoned or deleted predecessors no longer lock their successors.
+- Use circular step numbers and seven colours to distinguish task chains.
+- Show assignee, collaborators and list beneath reminder titles, wrapping in narrow windows.
+- Keep the Pause button label while returning the task to To do; preserve compatibility with historical paused records.
+- Scroll time options to the selected value; choose the preset nearest one hour ahead when no preset matches.
 
 ## [3.0.8] - 2026-12-30 · Stable
 

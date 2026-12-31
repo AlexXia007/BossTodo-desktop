@@ -134,6 +134,27 @@ async function run() {
   assert.equal(snapshot.tasks.find((task) => task.id === reply.id).isLocked, false);
   ok('前置完成后自动解锁后续任务');
 
+  const abandonedBlocker = await service.createTask({ title: '已放弃的前置事项' });
+  const afterAbandonedBlocker = await service.createTask({ title: '已放弃前置之后的任务', dependencyIds: [abandonedBlocker.id] });
+  assert.equal((await service.getTask(afterAbandonedBlocker.id)).isLocked, true);
+  await service.abandonTask(abandonedBlocker.id);
+  const afterAbandonState = await service.getTask(afterAbandonedBlocker.id);
+  assert.equal(afterAbandonState.isLocked, false);
+  assert.deepEqual(afterAbandonState.blockingTasks, []);
+  assert.deepEqual(afterAbandonState.dependencyIds, [abandonedBlocker.id], 'archived relation is preserved');
+  assert.equal((await service.startTask(afterAbandonedBlocker.id)).status, 'doing');
+
+  const deletedBlocker = await service.createTask({ title: '移入垃圾箱的前置事项' });
+  const afterDeletedBlocker = await service.createTask({ title: '垃圾箱前置之后的任务', dependencyIds: [deletedBlocker.id] });
+  assert.equal((await service.getTask(afterDeletedBlocker.id)).isLocked, true);
+  await service.deleteTask(deletedBlocker.id);
+  const afterDeleteState = await service.getTask(afterDeletedBlocker.id);
+  assert.equal(afterDeleteState.isLocked, false);
+  assert.deepEqual(afterDeleteState.blockingTasks, []);
+  assert.deepEqual(afterDeleteState.dependencyIds, [deletedBlocker.id], 'trash relation is preserved');
+  assert.equal((await service.startTask(afterDeletedBlocker.id)).status, 'doing');
+  ok('放弃或删除前置事项会解除任务锁，保留关系记录并允许开始后续任务');
+
   await service.completeTask(reply.id, '已回复王会长');
   let root = await service.getTask(created.rootTaskId);
   assert.equal(root.status, 'pending_review');

@@ -16,7 +16,7 @@ function insertSorted(queue, task, taskById) {
 }
 
 export function buildTaskChainLayout(tasks) {
-  const activeTasks = tasks.filter((task) => !task.isDeleted)
+  const activeTasks = tasks.filter((task) => !task.isDeleted && !task.isAbandoned)
   const taskById = new Map(activeTasks.map((task) => [task.id, task]))
   const predecessors = new Map()
   const successors = new Map(activeTasks.map((task) => [task.id, []]))

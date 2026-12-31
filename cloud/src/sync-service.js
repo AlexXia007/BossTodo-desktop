@@ -763,6 +763,9 @@ class CloudSyncService {
   // MCP writes share exactly the same validation, projection and history transaction.
   async pushInTransaction(db, principal, spaceId, deviceId, operation, proof, restoreGeneration = 0) {
     validateOperation(operation);
+    requireSync(!operation.changes.some((change) => change.table === 'tasks'
+      && change.after !== null && (change.after?.status === 'paused' || change.after?.status_before_done === 'paused')),
+    'INVALID_TASK_STATE', '事项状态无效');
     const hash = crypto.createHash('sha256').update(JSON.stringify(operation)).digest('hex');
       const space = await this.space(db, principal, spaceId, true);
       await this.assertDevice(db, principal, spaceId, deviceId);

@@ -45,7 +45,7 @@ const conditions = computed(() => {
 })
 const successors = computed(() => activeTasks.value.filter((task) => (task.dependencyIds || []).includes(focusedId.value)))
 const statusLabel = (task) => task.isLocked ? '待解锁' : ({
-  todo: '待办中', doing: '进行中', paused: '已暂停', pending_review: '待验收', done: '已完成'
+  todo: '待办中', doing: '进行中', pending_review: '待验收', done: '已完成'
 }[task.status] || task.status)
 function dateLabel(task) {
   const value = task.startAt || task.dueAt

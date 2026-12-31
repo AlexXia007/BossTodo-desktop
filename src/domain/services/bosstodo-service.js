@@ -18,7 +18,9 @@ const {
   taskOverdueAt
 } = require('./schedule-rules');
 
-const ACTIVE_STATUSES = new Set(['todo', 'doing', 'paused', 'pending_review']);
+const TASK_STATUSES = new Set(['todo', 'doing', 'pending_review', 'done']);
+const RESTORABLE_STATUSES = new Set(['todo', 'doing', 'pending_review']);
+const ACTIVE_STATUSES = new Set(['todo', 'doing', 'pending_review']);
 const REMINDER_KINDS = new Set(['do', 'follow_up', 'waiting_reply', 'review', 'risk', 'meeting']);
 
 function iso(value) {
@@ -194,7 +196,7 @@ class BossTodoService {
       }
       const directBlocking = (task.dependencyIds || [])
         .map((id) => byId.get(id))
-        .filter((dependency) => dependency && dependency.status !== 'done');
+        .filter((dependency) => dependency && !dependency.isDeleted && !dependency.isAbandoned && dependency.status !== 'done');
       if (directBlocking.length) {
         const result = {
           isLocked: true,
@@ -271,7 +273,6 @@ class BossTodoService {
       all: active.length,
       planned: active.filter((task) => task.status === 'todo').length,
       doing: active.filter((task) => task.status === 'doing').length,
-      paused: active.filter((task) => task.status === 'paused').length,
       completed: tasks.filter((task) => !task.isDeleted && task.status === 'done').length,
       abandoned: tasks.filter((task) => !task.isDeleted && task.isAbandoned).length,
       trash: tasks.filter((task) => task.isDeleted).length
@@ -293,6 +294,8 @@ class BossTodoService {
 
   async createTask(input = {}) {
     if (!String(input.title || '').trim()) throw new Error('事项标题不能为空');
+    if (input.status !== undefined && !TASK_STATUSES.has(input.status)) throw new Error('事项状态无效');
+    if (input.statusBeforeDone != null && !RESTORABLE_STATUSES.has(input.statusBeforeDone)) throw new Error('恢复事项状态无效');
     if (input.ownerType === 'contact' && !input.ownerContactId) {
       throw new Error('已委派事项必须选择负责人');
     }
@@ -337,6 +340,12 @@ class BossTodoService {
     }
     if (!plan.mainTask?.title) throw new Error('主事项标题不能为空');
     const validateOwner = (item) => {
+      if (item?.status !== undefined && !TASK_STATUSES.has(item.status)) {
+        throw new Error(`事项「${item.title || '未命名事项'}」的状态无效`);
+      }
+      if (item?.statusBeforeDone != null && !RESTORABLE_STATUSES.has(item.statusBeforeDone)) {
+        throw new Error(`事项「${item.title || '未命名事项'}」的恢复状态无效`);
+      }
       if (item?.ownerType === 'contact' && !item.ownerContactId) {
         throw new Error(`委派事项「${item.title || '未命名事项'}」必须选择负责人`);
       }
@@ -397,6 +406,9 @@ class BossTodoService {
   async updateTask(id, patch = {}, { eventId, rescheduleProcessedReminders = false } = {}) {
     const current = await this.repository.getTask(id, { includeDeleted: true });
     if (!current) throw new Error('事项不存在');
+    if (patch.status !== undefined && !TASK_STATUSES.has(patch.status)) throw new Error('事项状态无效');
+    if (patch.statusBeforeDone !== undefined && patch.statusBeforeDone !== null
+      && !RESTORABLE_STATUSES.has(patch.statusBeforeDone)) throw new Error('恢复事项状态无效');
     const nextOwnerType = patch.ownerType ?? current.ownerType;
     const nextOwnerContactId = Object.prototype.hasOwnProperty.call(patch, 'ownerContactId')
       ? patch.ownerContactId
@@ -800,7 +812,7 @@ class BossTodoService {
   }
 
   async pauseTask(id) {
-    const updated = await this.repository.updateTask(id, { status: 'paused' });
+    const updated = await this.repository.updateTask(id, { status: 'todo' });
     await this.repository.appendEvent(id, 'paused', '暂停处理');
     return updated;
   }
@@ -1000,7 +1012,7 @@ class BossTodoService {
     const tasks = await this.repository.listTasks({ includeDeleted: true });
     const ids = this.subtreeIds(tasks, id);
     for (const taskId of ids) {
-      await this.repository.updateTask(taskId, { isAbandoned: true, status: 'paused' });
+      await this.repository.updateTask(taskId, { isAbandoned: true, status: 'todo' });
       await this.repository.closeOpenRemindersForTask(taskId, 'task_abandoned', note || '事项已放弃');
     }
     await this.repository.appendEvent(id, 'abandoned', note || '放弃事项');

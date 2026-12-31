@@ -225,7 +225,7 @@ function dateText(task, key) {
 }
 
 function statusLabel(task) {
-  return ({ todo: '待办中', doing: '进行中', paused: '已暂停', pending_review: '待验收', done: '已完成' }[task.status] || task.status || '-')
+  return ({ todo: '待办中', doing: '进行中', pending_review: '待验收', done: '已完成' }[task.status] || task.status || '-')
 }
 
 function ownerLabel(task) {
@@ -347,7 +347,7 @@ function setOwner(task, id) {
   void editTask(task.id, () => store.updateTask(task.id, owner))
 }
 
-const activeStatusOptions = ['todo', 'doing', 'paused', 'done'].map((id) => ({ id, label: statusLabel({ status: id }) }))
+const activeStatusOptions = ['todo', 'doing', 'done'].map((id) => ({ id, label: statusLabel({ status: id }) }))
 function statusOptions(task) {
   if (task.status === 'done') return [{ id: 'reopen', label: '恢复未完成' }]
   if (task.status === 'pending_review') return [{ id: 'review', label: '查看验收' }]
@@ -769,7 +769,6 @@ function dropTask(event, target) {
 .overdue { color: #b34b48; font-weight: 650; }
 .status-chip { padding: 3px 7px; border-radius: 4px; background: #f0f3f7; color: #657181; font-size: 11px; }
 .status-chip[data-status='doing'] { background: #eaf2ff; color: #2f64c8; }
-.status-chip[data-status='paused'] { background: #fff3df; color: #93651e; }
 .status-chip[data-status='pending_review'] { background: #eef8f2; color: #327855; }
 .status-chip[data-status='done'] { background: #eef1f4; color: #808a97; }
 .inline-create-row { min-height: 52px; max-width: 500px; box-sizing: border-box; padding: 7px 20px 7px calc(20px + var(--task-depth, 0) * 20px); border-bottom: 1px solid #edf0f3; background: #fbfdff; }

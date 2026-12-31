@@ -14,7 +14,6 @@
 
 - `todo`：计划中。
 - `doing`：进行中。
-- `paused`：已暂停。
 - `pending_review`：已交付，等老板验收。
 - `done`：老板确认完成或验收通过。
 - `abandoned`：已放弃。

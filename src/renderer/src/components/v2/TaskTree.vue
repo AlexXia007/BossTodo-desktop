@@ -3,6 +3,7 @@ import { computed, nextTick, reactive, ref } from 'vue'
 import { Inbox } from 'lucide-vue-next'
 import TaskTreeLevel from './TaskTreeLevel.vue'
 import { buildLevelUnits, buildTaskChainLayout, flattenUnits } from './taskChainLayout'
+import { buildTaskChainColorMap } from './taskChainColors'
 
 const props = defineProps({
   tasks: { type: Array, default: () => [] },
@@ -42,6 +43,7 @@ function unlockChain(chainId) {
 }
 
 const chainLayout = computed(() => buildTaskChainLayout(props.allTasks))
+const chainColorMap = computed(() => buildTaskChainColorMap(chainLayout.value.chains.keys()))
 const byId = computed(() => new Map(props.allTasks.map((task) => [task.id, task])))
 
 function taskSortTime(task) {
@@ -100,6 +102,7 @@ const displayItems = computed(() => {
   const nodes = new Map(tasks.map((task) => [task.id, {
     ...task,
     dependencyMeta: chainLayout.value.metaById.get(task.id) || null,
+    chainColorIndex: chainColorMap.value.get(chainLayout.value.metaById.get(task.id)?.chainId) ?? 0,
     children: []
   }]))
   const roots = []
@@ -169,7 +172,7 @@ function endDrag() {
 }
 
 function handleSidebarDrop(payload) {
-  const moveChain = payload.category.startsWith('list:') || ['today', 'tomorrow', 'recent7', 'inbox', 'doing', 'paused', 'planned'].includes(payload.category)
+  const moveChain = payload.category.startsWith('list:') || ['today', 'tomorrow', 'recent7', 'inbox', 'doing', 'planned'].includes(payload.category)
   const chain = moveChain && payload.kind === 'chain' && payload.sourceChainId
     ? chainLayout.value.chains.get(payload.sourceChainId)
     : null
@@ -200,6 +203,7 @@ function siblingTasks(parentTaskId, listId, excludedIds = new Set()) {
     .map((task) => ({
       ...task,
       dependencyMeta: chainLayout.value.metaById.get(task.id) || null,
+      chainColorIndex: chainColorMap.value.get(chainLayout.value.metaById.get(task.id)?.chainId) ?? 0,
       children: []
     }))
 }

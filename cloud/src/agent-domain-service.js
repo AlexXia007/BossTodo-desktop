@@ -789,7 +789,7 @@ class AgentDomainService {
           const record = get('tasks',id);
           if (!record?.value) continue;
           const value = tool === 'abandon_task'
-            ? {...record.value,is_abandoned:1,status:'paused',updated_at:now}
+            ? {...record.value,is_abandoned:1,status:'todo',updated_at:now}
             : {...record.value,is_deleted:1,updated_at:now};
           add('tasks',value);
         }

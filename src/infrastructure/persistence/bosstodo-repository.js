@@ -62,6 +62,13 @@ class BossTodoRepository {
     await this.db.exec('PRAGMA busy_timeout = 5000');
     await this.createSchema();
     await this.sync.initialize();
+    const legacyPaused = await this.db.get("SELECT 1 AS found FROM tasks WHERE status = 'paused' OR status_before_done = 'paused' LIMIT 1");
+    if (legacyPaused) {
+      await this.transaction(async () => {
+        await this.db.run("UPDATE tasks SET status = 'todo' WHERE status = 'paused'");
+        await this.db.run("UPDATE tasks SET status_before_done = 'todo' WHERE status_before_done = 'paused'");
+      });
+    }
     await this.ensureDefaults();
   }
 

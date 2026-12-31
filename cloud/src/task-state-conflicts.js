@@ -5,11 +5,11 @@ const taskId = (id) => recordId({ table: 'tasks', key: JSON.stringify([id]) });
 const activated = (row) => ({
   ...row, is_deleted: 0, is_abandoned: 0,
   status: ['done', 'pending_review'].includes(row.status)
-    ? ['todo', 'doing', 'paused'].includes(row.status_before_done) ? row.status_before_done : 'todo'
+    ? ['todo', 'doing'].includes(row.status_before_done) ? row.status_before_done : 'todo'
     : row.status,
   status_before_done: null, completed_at: null, acceptance_status: 'none'
 });
-const statusNames = { todo: '计划中', doing: '进行中', paused: '已暂停' };
+const statusNames = { todo: '计划中', doing: '进行中' };
 
 function prepareTaskStates(entities) {
   const plans = new Map();

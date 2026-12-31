@@ -75,7 +75,7 @@ function listName(id) {
 function statusName(task) {
   if (task.isDeleted) return '垃圾箱'
   if (task.isAbandoned) return '已放弃'
-  return ({ todo: '待办中', doing: '进行中', paused: '已暂停', pending_review: '待确认', done: '已完成' })[task.status] || ''
+  return ({ todo: '待办中', doing: '进行中', pending_review: '待确认', done: '已完成' })[task.status] || ''
 }
 
 function openFirst() {

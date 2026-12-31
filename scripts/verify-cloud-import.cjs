@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..', 'cloud');
 const required = [
@@ -31,7 +32,16 @@ const walk = directory => {
     }
   }
 };
-walk(root);
+// Verify publishable repository content, excluding ignored dependency/build
+// trees required by local tests and packaging.
+const publishable = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'cloud'],
+  { cwd: path.resolve(root, '..'), encoding: 'utf8' }).split('\0').filter(Boolean);
+for (const relative of publishable) {
+  assert(!relative.split('/').some(part => forbiddenDirectories.has(part)), 'Generated cloud content: ' + relative);
+  assert(!forbiddenExtensions.test(relative), 'Generated or sensitive cloud file: ' + relative);
+  assert(!relative.split('/').some(part => part === '.env'), 'Real environment file in cloud source');
+  files.push(path.resolve(root, '..', relative));
+}
 
 const secretPatterns = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----\s*[A-Za-z0-9+/=\s]{100,}/,
@@ -49,5 +59,5 @@ for (const file of files) {
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert.equal(packageJson.dependencies['@bosstodo/sync-contract'], 'file:vendor/bosstodo-sync-contract-3.0.1.tgz');
 const compose = fs.readFileSync(path.join(root, 'docker-compose.server.yml'), 'utf8');
-assert(compose.includes('boss-todo-3.0.8/BossTodo-Skills-3.0.8.zip'), 'Cloud must advertise the current Skill package');
+assert(compose.includes('boss-todo-3.0.9/BossTodo-Skills-3.0.9.zip'), 'Cloud must advertise the current Skill package');
 console.log(JSON.stringify({ ok: true, files: files.length, required: required.length, contract: '3.0.1' }));

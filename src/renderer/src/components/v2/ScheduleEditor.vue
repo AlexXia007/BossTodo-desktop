@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import {
   Bell, CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, Clock3, Moon, Repeat2, Sun, Sunrise, X
 } from 'lucide-vue-next'
@@ -25,6 +25,7 @@ const rangeAnchorDate = ref('')
 const rangePreviewDate = ref('')
 const monthCursor = ref(monthFromDate(dateValue.value))
 const timeOpen = ref(false)
+const timeOptionsElement = ref(null)
 const reminderOpen = ref(false)
 const repeatOpen = ref(false)
 const customOpen = ref(false)
@@ -582,7 +583,7 @@ function defaultPointSchedule() {
 }
 
 function openTimeEditor() {
-  if (mode.value === 'none' || mode.value === 'date') {
+  if (mode.value === 'none' || mode.value === 'date' || !timeOptions.includes(pointTime.value)) {
     const fallback = defaultPointSchedule()
     dateValue.value = fallback.date
     pointTime.value = fallback.time
@@ -592,6 +593,22 @@ function openTimeEditor() {
   }
   timeOpen.value = !timeOpen.value
 }
+
+watch([timeOpen, pointTime], async ([open]) => {
+  if (!open) return
+  await nextTick()
+  const container = timeOptionsElement.value
+  const selected = container?.querySelector('.selected')
+  if (!container || !selected) return
+  const containerRect = container.getBoundingClientRect()
+  const selectedRect = selected.getBoundingClientRect()
+  const top = container.scrollTop + selectedRect.top - containerRect.top
+    - (container.clientHeight - selectedRect.height) / 2
+  container.scrollTo({
+    top: Math.max(0, Math.min(top, container.scrollHeight - container.clientHeight)),
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+  })
+}, { flush: 'post' })
 
 function selectDateTab() {
   rangeAwaitingOther.value = false
@@ -909,7 +926,7 @@ onMounted(async () => {
                 <Clock3 :size="17" /><span><b>时间</b><small>{{ mode === 'date' ? '未设置具体时间' : pointTime }}</small></span><ChevronRight :size="15" :class="{ rotated: timeOpen }" />
               </button>
               <div v-if="timeOpen" class="setting-popover time-popover">
-                <div class="time-options">
+                <div ref="timeOptionsElement" class="time-options">
                   <button v-for="option in timeOptions" :key="option" type="button" :class="{ selected: option === pointTime }" @click="pointTime = option; mode = 'point'; ensureOnTimeReminder(); reminderOpen = true">{{ option }}</button>
                 </div>
               </div>

@@ -6,6 +6,7 @@ import { useBossStore } from '@/store/bossStore'
 import TaskRelations from './TaskRelations.vue'
 import { isTaskOverdue, scheduleModeForTask } from '@/utils/schedule-time'
 import { detailPreviewText } from '@/utils/detail-rich-text'
+import { TASK_CHAIN_PALETTE } from './taskChainColors'
 
 defineOptions({ name: 'TaskTreeItem' })
 
@@ -21,6 +22,7 @@ const props = defineProps({
   dragState: { type: Object, required: true },
   dependencyMeta: { type: Object, default: null },
   chainId: { type: String, default: '' },
+  chainColorIndex: { type: Number, default: 0 },
   chainPosition: { type: Number, default: 0 },
   chainLength: { type: Number, default: 0 },
   chainUnlocked: { type: Boolean, default: false },
@@ -35,6 +37,7 @@ const store = useBossStore()
 const pointerStart = shallowRef(null)
 const suppressClick = shallowRef(false)
 const selected = computed(() => props.selectedId === props.task.id)
+const chainPalette = computed(() => TASK_CHAIN_PALETTE[props.chainColorIndex] || TASK_CHAIN_PALETTE[0])
 const dependencyMetaTitle = computed(() => {
   if (!props.dependencyMeta) return ''
   if (!props.dependencyMeta.linear) return props.dependencyMeta.dependencyCount
@@ -79,7 +82,7 @@ const dueLabel = computed(() => {
   return `${startLabel} - ${endLabel}`
 })
 const statusLabel = computed(() => ({
-  todo: '待办中', doing: '进行中', paused: '已暂停', pending_review: '待验收', done: '已完成'
+  todo: '待办中', doing: '进行中', pending_review: '待验收', done: '已完成'
 }[props.task.status] || props.task.status))
 const chainLockTitle = computed(() => {
   if (props.chainPartial) return '打开全部事项并调整完整任务链'
@@ -112,7 +115,6 @@ const SIDEBAR_HINTS = {
   recent7: '选择日期',
   planned: '改为待办中',
   doing: '开始',
-  paused: '暂停这项',
   done: '完成任务',
   abandoned: '放弃任务',
   trash: '删除',
@@ -302,7 +304,13 @@ onBeforeUnmount(cancelPointerDrag)
       completing: transitioning,
       pinned: task.isPinned
     }"
-    :style="{ '--depth': level }"
+    :style="{
+      '--depth': level,
+      '--chain-accent': chainPalette.accent,
+      '--chain-tint': chainPalette.tint,
+      '--chain-border': chainPalette.border,
+      '--chain-line': chainPalette.line
+    }"
     :data-task-id="task.id"
     :data-chain-id="chainId || undefined"
     :data-level="level"
@@ -393,7 +401,7 @@ onBeforeUnmount(cancelPointerDrag)
 }
 .task-row.reorderable { cursor: grab; }
 .task-row.in-chain { grid-template-columns: 20px 22px 22px minmax(0, 1fr) auto; padding-left: calc(9px + var(--indent)); }
-.task-row.in-chain::after { content: ''; position: absolute; z-index: 0; left: calc(39px + var(--indent)); top: 0; bottom: 0; width: 1px; background: #c8d4e7; }
+.task-row.in-chain::after { content: ''; position: absolute; z-index: 0; left: calc(39px + var(--indent)); top: 0; bottom: 0; width: 1px; background: var(--chain-line); }
 .task-row.in-chain.chain-first::after { top: 50%; }
 .task-row.in-chain.chain-last::after { bottom: 50%; }
 .task-row.in-chain.chain-first.chain-last::after { display: none; }
@@ -424,8 +432,8 @@ onBeforeUnmount(cancelPointerDrag)
 .disclosure svg { transition: transform 120ms ease; }
 .disclosure svg.open { transform: rotate(90deg); }
 .disclosure-spacer { width: 20px; }
-.chain-step { position: relative; z-index: 2; width: 19px; height: 19px; border: 1px solid #b9c8df; border-radius: 5px; color: #60779d; background: #f8fbff; display: grid; place-items: center; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.chain-unlocked .chain-step { color: #245fce; border-color: #8eafe8; background: #edf4ff; }
+.chain-step { position: relative; z-index: 2; width: 19px; height: 19px; border: 1px solid var(--chain-border); border-radius: 50%; color: var(--chain-accent); background: var(--chain-tint); display: grid; place-items: center; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chain-unlocked .chain-step { border-color: var(--chain-accent); box-shadow: 0 0 0 2px var(--chain-tint); }
 .completion-box { width: 18px; height: 18px; border: 1.5px solid #aab1bc; border-radius: 4px; color: white; }
 .completion-box:hover:not(:disabled) { border-color: #376fe8; }
 .completion-box.done { background: #376fe8; border-color: #376fe8; }
@@ -453,7 +461,6 @@ onBeforeUnmount(cancelPointerDrag)
 .status { font-size: 11px; color: #647083; min-width: 0; white-space: nowrap; }
 .status[data-status='doing'] { color: #176b52; }
 .status[data-status='pending_review'] { color: #8a5b12; }
-.status[data-status='paused'] { color: #8a6360; }
 .drop-indicator { position: absolute; z-index: 5; pointer-events: none; }
 .drop-indicator.before, .drop-indicator.after { height: 2px; left: calc(12px + var(--indent)); right: 10px; background: #376fe8; }
 .drop-indicator.before { top: -1px; }

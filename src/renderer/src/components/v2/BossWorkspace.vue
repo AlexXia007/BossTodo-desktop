@@ -504,7 +504,7 @@ const filterLabels = {
   today: '今天', tomorrow: '明天', recent7: '最近 7 天', overdue: '已逾期', unscheduled: '未安排',
   mine: '我负责', assigned: '我分配', created: '我创建',
   'day:-1': '昨天', 'day:2': '后天', 'next:3': '3 天内',
-  todo: '待办中', doing: '进行中', paused: '已暂停', done: '已完成', review: '待我确认', risk: '有风险', waiting: '等待结果'
+  todo: '待办中', doing: '进行中', done: '已完成', review: '待我确认', risk: '有风险', waiting: '等待结果'
 }
 const listName = computed(() => store.selectedListId === 'inbox' ? '未分组'
   : store.lists.find(item => item.id === store.selectedListId)?.name || '分组')
@@ -1161,12 +1161,6 @@ async function applySidebarDrop({ taskIds, category }, contactId) {
       await Promise.all(tasks.map((task) => window.bosstodo.tasks.start(task.id)))
       await store.load()
       showToast(`已开始，共 ${tasks.length} 项`)
-      return
-    }
-    if (category === 'paused') {
-      await Promise.all(tasks.map((task) => window.bosstodo.tasks.pause(task.id)))
-      await store.load()
-      showToast(`已暂停，共 ${tasks.length} 项`)
       return
     }
     if (category === 'planned') {

@@ -67,6 +67,7 @@ function chainEditable(unit) {
             :drag-state="dragState"
             :dependency-meta="task.dependencyMeta || null"
             :chain-id="unit.id"
+            :chain-color-index="task.chainColorIndex"
             :chain-position="unit.memberPositions.get(task.id)"
             :chain-length="unit.members.length"
             :chain-unlocked="unlockedChains.has(unit.id)"

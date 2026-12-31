@@ -68,7 +68,7 @@ function unlink(side, taskId) {
 }
 
 function statusLabel(item) {
-  return { todo: '待办中', doing: '进行中', paused: '已暂停', pending_review: '待验收', done: '已完成' }[item.status] || '待办中'
+  return { todo: '待办中', doing: '进行中', pending_review: '待验收', done: '已完成' }[item.status] || '待办中'
 }
 
 function scheduleLabel(item) {

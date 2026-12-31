@@ -173,7 +173,7 @@
             <button class="secondary-button danger" type="button" @click="requestDangerousAction('purge')"><Trash2 :size="15" />永久删除</button>
           </div>
           <div v-else class="detail-actions">
-            <button v-if="task.status === 'todo' || task.status === 'paused'" class="secondary-button" type="button" :disabled="task.isLocked" :title="task.isLocked ? '先完成前置事项' : ''" @click="runAction('start')"><Play :size="15" />开始</button>
+            <button v-if="task.status === 'todo'" class="secondary-button" type="button" :disabled="task.isLocked" :title="task.isLocked ? '先完成前置事项' : ''" @click="runAction('start')"><Play :size="15" />开始</button>
             <button v-if="task.status === 'doing'" class="secondary-button" type="button" @click="runAction('pause')"><Pause :size="15" />暂停</button>
             <button class="primary-button" type="button" :disabled="(task.isLocked && task.status !== 'done') || incompleteRequiredChildCount > 0" :title="completionHint" :aria-label="completionLabel" @click="runAction(task.status === 'done' ? 'reopen' : 'complete')"><Check :size="15" />{{ completionLabel }}</button>
             <template v-if="task.status !== 'done'">
@@ -353,7 +353,7 @@ const selectedDependencies = computed(() => draft.dependencyIds.map((id) => {
 }))
 const planItems = computed(() => store.tasks.filter((item) => item.parentTaskId === props.task?.id && !item.isDeleted).sort((a, b) => a.sortOrder - b.sortOrder))
 const taskStatusText = computed(() => ({
-  todo: '待办中', doing: '进行中', paused: '已暂停', pending_review: '待验收', done: '已完成'
+  todo: '待办中', doing: '进行中', pending_review: '待验收', done: '已完成'
 }[props.task?.status] || '待办中'))
 const hasProgress = computed(() => details.events.length > 0)
 watch(() => props.task?.id, async (taskId) => {
@@ -706,7 +706,7 @@ async function createDependencyTask(side, input, done) {
 }
 function taskStatusLabel(item) {
   return ({
-    todo: '待办中', doing: '进行中', paused: '已暂停', pending_review: '待验收', done: '已完成'
+    todo: '待办中', doing: '进行中', pending_review: '待验收', done: '已完成'
   }[item.status] || item.status || '未开始')
 }
 

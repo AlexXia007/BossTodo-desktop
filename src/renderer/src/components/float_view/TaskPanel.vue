@@ -27,7 +27,24 @@
         <div class="task-heading">
           <h1 class="reminder-title">{{ reminder.title }}</h1>
         </div>
-        <div v-if="!receipt" class="task-context"><span v-if="copy.owner">{{ copy.owner }}</span>
+        <div v-if="!receipt && reminder.taskId && reminderContext" class="task-context">
+          <div class="task-context-metadata" role="group" aria-label="事项信息">
+            <div class="task-context-item" :title="`负责人：${reminderContext.ownerName}`">
+              <UserRound :size="14" aria-hidden="true" />
+              <span class="task-context-label">负责人</span>
+              <span class="task-context-value">{{ reminderContext.ownerName }}</span>
+            </div>
+            <div class="task-context-item" :title="`协作人：${reminderContext.collaboratorTitle}`">
+              <UsersRound :size="14" aria-hidden="true" />
+              <span class="task-context-label">协作人</span>
+              <span class="task-context-value">{{ reminderContext.collaboratorLabel }}</span>
+            </div>
+            <div class="task-context-item" :title="`分组：${reminderContext.groupName}`">
+              <Folder :size="14" aria-hidden="true" />
+              <span class="task-context-label">分组</span>
+              <span class="task-context-value">{{ reminderContext.groupName }}</span>
+            </div>
+          </div>
           <button v-if="reminder.taskId" class="matter-context" type="button" @click="openTask(reminder.taskId)">查看事项<ExternalLink :size="13" /></button>
         </div>
         <ReminderReceipt v-if="receipt" :receipt="receipt" />
@@ -77,11 +94,12 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { Bell, CheckCircle2, ChevronRight, ExternalLink, LockKeyhole, Pin, TimerReset, X } from 'lucide-vue-next'
+import { Bell, CheckCircle2, ChevronRight, ExternalLink, Folder, LockKeyhole, Pin, TimerReset, UserRound, UsersRound, X } from 'lucide-vue-next'
 import { useBossStore } from '@/store/bossStore'
+import { ownerDisplayName } from '@/composables/userAddress'
 import { groupWorkbench, workbenchTypeMeta } from '@/utils/workbench-presenter'
 import { detailDraftForTask } from '@/utils/detail-content'
-import { reminderCopy, reminderTiming } from './reminder-presenter'
+import { reminderCopy, reminderTaskContext, reminderTiming } from './reminder-presenter'
 import { useSecretaryReminderFlow } from '@/composables/useSecretaryReminderFlow'
 import ReminderFollowupForm from './ReminderFollowupForm.vue'
 import ReminderReceipt from './ReminderReceipt.vue'
@@ -93,6 +111,9 @@ const reminderQueue = ref([])
 const pomodoroAlert = ref(null)
 const reminder = computed(() => reminderQueue.value[0] || null)
 const copy = computed(() => reminder.value && reminderCopy(reminder.value))
+const reminderContext = computed(() => reminder.value?.taskId
+  ? reminderTaskContext(reminder.value, store.contacts, store.lists, ownerDisplayName(reminder.value))
+  : null)
 const remainingCount = computed(() => Math.max(0, reminderQueue.value.length - 1))
 const pinned = shallowRef(false)
 const quickActions = computed(() => groupWorkbench(store.workbench).now)
@@ -182,6 +203,7 @@ function reminderFromTask(task, item) {
     ownerContactId: task.ownerContactId,
     ownerName: task.ownerName,
     participants: task.participants || [],
+    listId: task.listId,
     expectedResult: task.expectedResult,
     ...detailDraftForTask(task),
     isLocked: Boolean(task.isLocked),
@@ -196,7 +218,9 @@ async function enqueueReminder(item) {
   pendingReminderIds.add(item.id)
   let enriched = item
   try {
-    if (item.taskId && (!Object.hasOwn(item, 'isLocked') || !Object.hasOwn(item, 'detailMode'))) {
+    const hasTaskContext = ['ownerType', 'ownerContactId', 'ownerName', 'participants', 'listId']
+      .every((key) => Object.hasOwn(item, key))
+    if (item.taskId && (!Object.hasOwn(item, 'isLocked') || !Object.hasOwn(item, 'detailMode') || !hasTaskContext)) {
       const task = await api.tasks.get(item.taskId)
       const current = task?.reminders?.find((value) => value.id === item.id)
       if (!task || task.isDeleted || task.isAbandoned || !current
@@ -314,7 +338,14 @@ function quickActionLabel(task) {
 .reminder-content:has(.followup-form) { gap: 13px; }
 .task-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .reminder-title { margin: 0; min-width: 0; color: #253247; font-size: 22px; line-height: 1.45; font-weight: 650; overflow-wrap: anywhere; }
-.task-context { display: flex; align-items: center; gap: 12px; margin-top: -9px; min-height: 26px; color: #65758a; font-size: 12px; }
+.task-context { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-top: -8px; min-width: 0; color: #65758a; font-size: 12px; }
+.task-context-metadata { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; min-width: 0; }
+.task-context-item { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 0 10px; }
+.task-context-item:first-child { padding-left: 0; }
+.task-context-item + .task-context-item { border-left: 1px solid #e3e8ef; }
+.task-context-item svg { flex: none; color: #8391a4; }
+.task-context-label { flex: none; color: #8792a2; font-size: 11px; }
+.task-context-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #43536a; font-size: 12px; font-weight: 600; }
 .matter-context { flex: none; display: inline-flex; gap: 4px; align-items: center; min-height: 26px; padding: 0; border: 0; background: transparent; color: #526f98; font-size: 12px; }
 .matter-context:hover { text-decoration: underline; }
 .prerequisite-notice { padding: 12px; border: 1px solid #f0d6af; border-radius: 8px; background: #fff9ef; }
@@ -326,6 +357,7 @@ function quickActionLabel(task) {
 .blocking-actions button:hover { border-color: #d5b57d; background: #fffaf2; }
 .blocking-actions button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .action-error { margin: 12px 0 0; color: #b24d48; font-size: 11px; }
+@media (max-width: 500px) { .task-context { grid-template-columns: minmax(0, 1fr); gap: 4px; } .task-context-metadata { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 0; } .task-context-item:nth-child(3) { grid-column: 1 / -1; padding-left: 0; border-left: 0; } .matter-context { justify-self: end; } }
 @media (max-width: 380px) { .reminder-content { padding: 18px 16px 0; } .task-reminder .panel-drag { padding-left: 16px; } .task-reminder .panel-drag > div:first-child { flex-wrap: wrap; gap: 4px 6px; } .panel-drag time { font-size: 10px; } .reminder-title { font-size: 20px; } }
 .workbench-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .workbench-head { flex: none; padding: 16px 20px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -347,7 +379,6 @@ function quickActionLabel(task) {
 .quick-row:hover .quick-chevron { color: #376fe8; transform: translateX(1px); }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #a9b2bd; }
 .status-dot[data-status='doing'] { background: #52a889; }
-.status-dot[data-status='paused'] { background: #d9a441; }
 .status-dot[data-status='pending_review'] { background: #e08a3c; }
 .empty { height: 260px; display: grid; place-content: center; justify-items: center; text-align: center; gap: 8px; color: #8c95a1; }
 .empty svg { color: #52a889; }

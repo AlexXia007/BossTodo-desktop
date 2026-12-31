@@ -53,7 +53,6 @@ const title = computed(() => {
 .task-bar { position: absolute; top: 29px; min-width: 1px; height: 12px; padding: 0; border: 0; border-radius: 3px; background: #a9bfe9; color: #376fe8; cursor: pointer; }
 .task-bar.root { background: #376fe8; }
 .task-bar.bar-doing { background: #62a38b; color: #23795b; }
-.task-bar.bar-paused { background: #b8bec9; color: #6c7484; }
 .task-bar.bar-pending_review { background: #d8b563; color: #9b741d; }
 .task-bar.bar-done { background: #9db8aa; color: #547963; }
 .task-bar.delegated { background: #81b9c4; color: #397d8b; }

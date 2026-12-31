@@ -114,8 +114,19 @@ async function main() {
     pass('不存在或其他账号的联系人引用被拒绝，整批下载和游标一起回滚');
 
     const rootRecord = sourceRecords.find((record) => record.table === 'tasks' && record.value.id === plan.rootTaskId);
+    const legacyPausedRecord = { ...rootRecord, value: { ...rootRecord.value, status: 'paused' } };
+    b.sync.validateRemote(legacyPausedRecord);
+    assert.equal(legacyPausedRecord.value.status, 'paused');
+    const legacyDevice = await open('legacy-download');
+    await legacyDevice.sync.bind(identity('legacy-download'), { consent: true });
+    await legacyDevice.sync.applyRemote({ expectedCursor: 0, cursor: 2, records: sourceRecords.map(record =>
+      record.key === rootRecord.key && record.table === 'tasks' ? legacyPausedRecord : record) });
+    assert.equal((await legacyDevice.getTask(plan.rootTaskId)).status, 'todo');
+    const legacyShadow = await legacyDevice.db.get('SELECT value_json FROM sync_shadow WHERE table_name = ? AND entity_key = ?', 'tasks', rootRecord.key);
+    assert.equal(JSON.parse(legacyShadow.value_json).status, 'paused');
+    pass('下载旧云端事项时将 paused 状态转为待办中');
     for (const patch of [
-      { is_deleted: 1 }, { is_abandoned: 1, status: 'paused' },
+      { is_deleted: 1 }, { is_abandoned: 1, status: 'todo' },
       { status: 'done', completed_at: '2031-09-23T02:00:00.000Z' },
       { status: 'pending_review', acceptance_status: 'pending' }
     ]) {

@@ -203,7 +203,7 @@ async function main() {
         assert.equal(childResult.status, 'todo');
         assert.equal(childResult.isAbandoned, false);
         if (action === 'reopen') {
-          assert(['todo', 'doing', 'paused'].includes(result.status));
+          assert(['todo', 'doing'].includes(result.status));
           assert.equal(result.isAbandoned, false);
           assert.equal(result.completedAt, null);
           assert.equal(result.acceptanceStatus, 'none');

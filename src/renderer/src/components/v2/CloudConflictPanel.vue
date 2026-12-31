@@ -68,7 +68,7 @@ const fieldNames = {
   event_type: '进展类型', content: '进展内容', data: '进展资料', root_task_id: '主事项', color: '清单颜色'
 }
 const values = {
-  todo: '待办中', doing: '进行中', paused: '已暂停', pending_review: '待验收', done: '已完成',
+  todo: '待办中', doing: '进行中', pending_review: '待验收', done: '已完成',
   boss: '我负责', contact: '指定人员', none: '未设置', date: '仅日期',
   point: '具体时间', range: '时间段', scheduled: '待提醒', resolved: '已处理',
   internal: '公司内部', external: '外部联系人', text: '文本', checklist: '清单',
