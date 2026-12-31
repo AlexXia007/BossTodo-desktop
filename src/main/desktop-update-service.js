@@ -3,7 +3,7 @@ const semver = require('semver');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
+const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const FEED_PATH = 'releases/windows-x64/';
 
 function safeReleaseFiles(info, feedUrl) {
@@ -49,7 +49,7 @@ class DesktopUpdateService {
     this.disposed = false;
     this.attached = false;
     this.started = false;
-    this.promptOpen = false;
+    this.installInFlight = false;
     this.checkInFlight = null;
     this.downloadInFlight = null;
     this.generation = 0;
@@ -181,9 +181,8 @@ class DesktopUpdateService {
         let valid = false;
         try { valid = await this.verifyCurrentRelease(candidate); } catch {}
         if (this.disposed || generation !== this.generation) return this.getState();
-        if (!valid) this.invalidateDownload();
-        else if (!automatic) await this.offerInstall(candidate, generation);
-        return this.getState();
+        if (valid) return this.getState();
+        this.invalidateDownload();
       }
       this.setState({ status: 'checking', availableVersion: null, progress: 0, error: '',
         checkedAt: new Date().toISOString() });
@@ -211,7 +210,7 @@ class DesktopUpdateService {
       });
       if (this.disposed || generation !== this.generation) return this.getState();
       if (!result) this.setState({ status: 'development', availableVersion: null,
-        error: '开发版仅检查更新信息；安装版会自动下载并提示安装。' });
+        error: '开发版仅检查更新信息；安装版会自动下载，点击后安装。' });
       else {
         const resultRelation = compareVersions(result.updateInfo?.version, this.app.getVersion());
         if (resultRelation === null) throw Object.assign(new Error('Invalid updater release'), { code: 'UPDATE_FEED_INVALID' });
@@ -273,12 +272,12 @@ class DesktopUpdateService {
     if (actualFiles.length !== pending.files.length || !pending.files.every(file => actualFiles.some(actual =>
       actual.name === file.name && actual.releaseId === file.releaseId
       && actual.sha512 === file.sha512 && actual.size === file.size))) return;
-    const work = this.verifyDownloadedAndPrompt(pending, this.generation);
+    const work = this.verifyDownloaded(pending, this.generation);
     this.downloadInFlight = work;
     try { return await work; }
     finally { if (this.downloadInFlight === work) this.downloadInFlight = null; }
   }
-  async verifyDownloadedAndPrompt(candidate, generation) {
+  async verifyDownloaded(candidate, generation) {
     let valid = false;
     try { valid = await this.verifyCurrentRelease(candidate); } catch {}
     if (this.disposed || generation !== this.generation || this.pendingInfo !== candidate) return;
@@ -287,7 +286,6 @@ class DesktopUpdateService {
     this.downloadedVersion = candidate.version;
     this.setState({ status: 'downloaded', availableVersion: candidate.version, progress: 100,
       downloadedAt: new Date().toISOString(), error: '' });
-    await this.offerInstall(candidate, generation);
   }
   invalidateDownload() {
     this.pendingInfo = this.downloadedInfo = null;
@@ -295,23 +293,21 @@ class DesktopUpdateService {
     this.setState({ status: 'withdrawn', availableVersion: null, progress: 0, downloadedAt: null,
       error: '此版本已撤回或无法核验，未安装。' });
   }
-  async offerInstall(candidate, generation = this.generation) {
-    if (this.promptOpen || this.disposed || generation !== this.generation) return;
-    this.promptOpen = true;
+  async installDownloaded() {
+    if (this.installInFlight || this.disposed || this.state.status !== 'downloaded' || !this.downloadedInfo) return this.getState();
+    this.installInFlight = true;
+    const candidate = this.downloadedInfo;
+    const generation = this.generation;
     try {
-      const choice = await this.dialog.showMessageBox({ type: 'info', title: 'BossTodo 更新已就绪',
-        message: `版本 ${candidate.version} 已下载并校验。`,
-        detail: '现在重启并安装，或选择稍后继续使用。你的资料会保留。',
-        buttons: ['重启并安装', '稍后'], defaultId: 1, cancelId: 1, noLink: true });
-      if (choice.response !== 0 || this.disposed || generation !== this.generation) return;
       let valid = false;
       try { valid = await this.verifyCurrentRelease(candidate); } catch {}
-      if (this.disposed || generation !== this.generation) return;
-      if (!valid) { this.invalidateDownload(); return; }
+      if (this.disposed || generation !== this.generation) return this.getState();
+      if (!valid) { this.invalidateDownload(); return this.getState(); }
       this.setState({ status: 'installing', error: '' });
       this.updater.quitAndInstall(false, true);
     } catch (error) { this.onError(error); }
-    finally { this.promptOpen = false; }
+    finally { this.installInFlight = false; }
+    return this.getState();
   }
   dispose() {
     this.disposed = true;

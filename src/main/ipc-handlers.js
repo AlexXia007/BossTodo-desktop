@@ -259,6 +259,7 @@ class IpcHandlers {
   setupUtilityHandlers() {
     this.handle('bosstodo:app:update-state', () => this.updaterService?.getState() || { status: 'unavailable' });
     this.handle('bosstodo:app:update-check', () => this.updaterService?.checkNow() || { status: 'unavailable' });
+    this.handle('bosstodo:app:update-install', () => this.updaterService?.installDownloaded() || { status: 'unavailable' });
     this.handle('bosstodo:clipboard:write-text', (_event, value) => {
       if (typeof value !== 'string' || !value) throw new Error('复制内容为空');
       clipboard.writeText(value);

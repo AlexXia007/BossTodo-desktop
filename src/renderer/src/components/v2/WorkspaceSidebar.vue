@@ -296,7 +296,7 @@ onBeforeUnmount(endListPress)
 </script>
 
 <style scoped>
-.sidebar { anchor-name: --task-sidebar; width: 224px; min-width: 176px; height: 100%; background: #f5f7fa; border-right: 1px solid #e3e7ed; display: flex; flex-direction: column; padding: 8px 10px; color: #384454; transition: width 80ms ease; }
+.sidebar { anchor-name: --task-sidebar; width: 160px; min-width: 160px; height: 100%; background: #f5f7fa; border-right: 1px solid #e3e7ed; display: flex; flex-direction: column; padding: 8px; color: #384454; }
 .nav-groups { display: grid; }
 .sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .nav-group, .lists-block { display: grid; gap: 2px; padding: 7px 0; grid-template-columns: minmax(0, 1fr); }
@@ -305,7 +305,7 @@ onBeforeUnmount(endListPress)
 .archive-toggle svg, .lists-chevron svg { transition: transform 140ms ease; }
 .archive-toggle svg.rotated, .lists-chevron svg.rotated { transform: rotate(180deg); }
 .sidebar button { border: 0; border-radius: 6px; background: transparent; }
-.nav-group button:where(:not(.archive-toggle)), .list-row { width: 100%; height: 34px; color: inherit; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 0 10px; text-align: left; font-size: 13px; }
+.nav-group button:where(:not(.archive-toggle)), .list-row { width: 100%; height: 34px; color: inherit; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 8px; text-align: left; font-size: 13px; }
 .sidebar button:hover { background: #e9edf3; }
 .sidebar button:focus-visible { outline-offset: -2px; }
 .sidebar button.active { background: #e1ebff; color: #2259bc; font-weight: 600; }
@@ -343,7 +343,7 @@ button.active small { color: inherit; }
 .drag-actions { display: none; grid-template-columns: 1fr 1fr; gap: 4px; padding: 6px 0; font-size: 12px; text-align: center; }
 body.task-pointer-dragging .drag-actions { display: grid; }
 body.task-pointer-dragging .customize { display: none; }
-:global(body:has(.sidebar:hover) .task-drag-ghost) { left: anchor-size(--task-sidebar width, 224px); }
+:global(body:has(.sidebar:hover) .task-drag-ghost) { left: anchor-size(--task-sidebar width, 160px); }
 .drag-actions span { line-height: 32px; border-radius: 5px; background: #e9edf3; }
 .sidebar [data-drop-category].sidebar-drop-target { background: #dce8ff; color: #245fce; box-shadow: inset 3px 0 #376fe8; }
 </style>

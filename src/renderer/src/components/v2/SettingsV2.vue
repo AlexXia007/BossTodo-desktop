@@ -15,14 +15,15 @@
           <div class="setting-row"><div><strong>桌面悬浮入口</strong><small>显示 BossTodo 悬浮按钮</small></div><button class="toggle" :class="{ active: config.floatingVisible }" role="switch" :aria-checked="config.floatingVisible" aria-label="桌面悬浮入口" @click="toggleFloating"><span /></button></div>
           <div class="setting-row"><div><strong>通知声音</strong><small>提醒和完成事项时播放轻提示音</small></div><button class="toggle" :class="{ active: config.soundEnabled }" role="switch" :aria-checked="config.soundEnabled" aria-label="通知声音" @click="toggleSound"><span /></button></div>
           <div class="setting-row"><div><strong>仅日期事项的默认提醒</strong><small>没有具体时间时，按这个时刻触发“当天提醒”</small></div><label class="number-field"><select v-model="config.dateReminderTime" @change="saveDateReminderTime"><option v-for="option in timeOptions" :key="option" :value="option">{{ option }}</option></select></label></div>
-          <div class="update-control" role="region" aria-label="桌面自动更新">
+          <div ref="updateControl" class="update-control" role="region" aria-label="桌面自动更新" tabindex="-1">
             <div class="update-copy">
               <span class="update-icon" :class="`state-${updateState.status}`"><Download :size="17" /></span>
-              <div><strong>桌面自动更新</strong><small role="status">{{ updateStatusLabel }}<span v-if="updateState.availableVersion"> · {{ updateState.availableVersion }}</span></small><small class="update-policy">启动时和使用期间自动检查，下载完成后提醒你安装。</small></div>
+              <div><strong>桌面自动更新</strong><small role="status">{{ updateStatusLabel }}<span v-if="updateState.availableVersion"> · {{ updateState.availableVersion }}</span></small><small class="update-policy">启动时检查更新，运行中每天复查。新版本自动下载，点击后安装。</small></div>
             </div>
             <progress v-if="updateState.status === 'downloading'" class="update-progress" :value="updateState.progress" max="100" :aria-label="`更新下载进度 ${Math.round(updateState.progress)}%`" />
             <div class="update-actions">
-              <button class="secondary" :disabled="checkingUpdate || ['checking', 'downloading', 'installing'].includes(updateState.status)" @click="checkUpdates"><RefreshCw :size="15" />{{ checkingUpdate || updateState.status === 'checking' ? '正在检查' : updateState.status === 'downloaded' ? '查看安装提示' : '检查更新' }}</button>
+              <button v-if="updateState.status === 'downloaded'" class="secondary install-update" :disabled="installingUpdate" @click="installUpdate"><Download :size="15" />{{ installingUpdate ? '正在核验' : '重启并安装' }}</button>
+              <button v-else class="secondary" :disabled="checkingUpdate || ['checking', 'downloading', 'installing'].includes(updateState.status)" @click="checkUpdates"><RefreshCw :size="15" />{{ checkingUpdate || updateState.status === 'checking' ? '正在检查' : updateState.status === 'downloading' ? '正在下载' : updateState.status === 'installing' ? '正在安装' : '检查更新' }}</button>
             </div>
           </div>
           <div class="setting-row"><div><strong>分享设备诊断信息</strong><small>向已登录云服务发送版本、系统、架构和同步状态；不含账号或事项内容</small></div><button class="toggle" :class="{ active: config.updateTelemetryEnabled }" role="switch" :aria-checked="config.updateTelemetryEnabled" aria-label="分享设备诊断信息" @click="toggleUpdateTelemetry"><span /></button></div>
@@ -78,7 +79,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { usePomodoro } from '@/composables/usePomodoro'
 import { sounds } from '@/composables/pomodoroSounds'
 import { Database, Download, RefreshCw, Settings2, Sparkles, Timer, Trash2, UserRound, X } from 'lucide-vue-next'
@@ -104,6 +105,14 @@ watch(tab, next => {
 })
 const updateState = reactive({ status: 'idle', currentVersion: '', availableVersion: null, progress: 0, error: '' })
 const checkingUpdate = ref(false)
+const installingUpdate = ref(false)
+const updateControl = ref(null)
+watch([tab, requestedSection], async ([nextTab, section]) => {
+  if (nextTab !== 'general' || section !== 'update') return
+  await nextTick()
+  updateControl.value?.scrollIntoView({ block: 'center' })
+  updateControl.value?.focus({ preventScroll: true })
+}, { flush: 'post' })
 const clearingData = ref(false)
 const dataMessage = ref(null)
 const clearDialog = ref(null)
@@ -135,8 +144,10 @@ onMounted(async () => {
   config.soundEnabled = value.notificationSound?.enabled !== false
   config.dateReminderTime = value.schedule?.defaultDateReminderTime || '09:00'
   config.updateTelemetryEnabled = Boolean(value.updateTelemetryEnabled)
-  Object.assign(updateState, await api.app.getUpdateState())
-  updateStateListener = api.events.onUpdateState((state) => Object.assign(updateState, state))
+  let revision = 0
+  updateStateListener = api.events.onUpdateState((state) => { revision++; Object.assign(updateState, state) })
+  const initialUpdate = await api.app.getUpdateState()
+  if (!revision) Object.assign(updateState, initialUpdate)
   if (tab.value === 'data') void loadDataSummary()
 })
 let updateStateListener = () => {}
@@ -155,6 +166,12 @@ async function checkUpdates() {
   checkingUpdate.value = true
   try { Object.assign(updateState, await api.app.checkForUpdates()) }
   finally { checkingUpdate.value = false }
+}
+async function installUpdate() {
+  if (installingUpdate.value || updateState.status !== 'downloaded') return
+  installingUpdate.value = true
+  try { Object.assign(updateState, await api.app.installUpdate()) }
+  finally { installingUpdate.value = false }
 }
 async function toggleAutoStart() { config.autoStart = !config.autoStart; await setAutoStart() }
 async function toggleFloating() { config.floatingVisible = !config.floatingVisible; await saveFloating() }
@@ -238,6 +255,8 @@ code { color: #536174; background: #f0f2f5; border-radius: 4px; padding: 5px 7px
 .update-copy { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .update-icon { width: 38px; height: 38px; flex: none; display: grid; place-items: center; color: #3163b4; background: #eef3fc; border-radius: 8px; }
 .update-icon.state-downloaded { color: #287257; background: #edf7f1; }
+.update-control:focus { outline: 2px solid var(--settings-accent); outline-offset: 5px; border-radius: 5px; }
+.update-actions .install-update { color: #245fce; border-color: #a8bfea; background: #eef3fc; }
 .update-icon.state-error, .update-icon.state-withdrawn { color: #a6463f; background: #fff1ef; }
 .update-copy > div { min-width: 0; display: grid; gap: 4px; }
 .update-copy strong { font-size: 13px; }

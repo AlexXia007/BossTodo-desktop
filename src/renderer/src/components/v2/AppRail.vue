@@ -1,7 +1,10 @@
 <template>
   <aside class="app-rail" aria-label="应用导航">
     <nav class="rail-top" aria-label="应用切换">
-      <button class="rail-brand" type="button" title="BossTodo" aria-label="打开任务管理" @click="choose('tasks')"><span>B</span></button>
+      <div class="rail-brand-wrap">
+        <button class="rail-brand" type="button" title="BossTodo" aria-label="打开任务管理" @click="choose('tasks')"><span>B</span></button>
+        <button v-if="hasUpdate" class="rail-update" type="button" :title="updateHint" :aria-label="updateHint" data-testid="open-desktop-update" @click="openUpdate"><span aria-hidden="true" /></button>
+      </div>
       <button v-for="item in primary" :key="item.id" class="rail-button" :class="{ active: store.section === item.id }" type="button" :title="railTitle(item)" :aria-label="railTitle(item)" :aria-current="store.section === item.id ? 'page' : undefined" @click="choose(item.id)">
         <component :is="item.icon" :size="19" :stroke-width="store.section === item.id ? 2.4 : 1.9" />
         <svg v-if="item.id === 'pomodoro' && focusActive" class="focus-ring" :class="{ ticking: pomodoro.running }" viewBox="0 0 40 40" aria-hidden="true">
@@ -27,7 +30,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Bell, CalendarDays, ContactRound, Gauge, ListTodo, RefreshCw, Search, Settings2, Timer } from 'lucide-vue-next'
 import { useBossStore } from '@/store/bossStore'
 import { usePomodoro } from '@/composables/usePomodoro'
@@ -39,6 +42,20 @@ const syncing = ref(false)
 const syncState = ref('')
 const syncMessage = ref('')
 let syncTimer = null
+const updateState = ref({ status: 'idle', availableVersion: null })
+const hasUpdate = computed(() => Boolean(updateState.value.availableVersion)
+  && ['available', 'downloading', 'downloaded', 'installing'].includes(updateState.value.status))
+const updateHint = computed(() => `新版本 ${updateState.value.availableVersion}${updateState.value.status === 'downloaded' ? ' 已下载，点击查看并安装' : ' 正在自动下载，点击查看'}`)
+let unsubscribeUpdate = () => {}
+onMounted(async () => {
+  let revision = 0
+  unsubscribeUpdate = api.events.onUpdateState((state) => { revision++; updateState.value = state })
+  try {
+    const state = await api.app.getUpdateState()
+    if (!revision) updateState.value = state
+  } catch { /* A later update event can refresh the indicator. */ }
+})
+function openUpdate() { api.windows.showSettings({ tab: 'general', section: 'update' }) }
 const primary = [
   { id: 'tasks', label: '任务', icon: ListTodo },
   { id: 'calendar', label: '日历', icon: CalendarDays },
@@ -103,11 +120,16 @@ function openSettings() {
 }
 onBeforeUnmount(() => {
   window.clearTimeout(syncTimer)
+  unsubscribeUpdate()
 })
 </script>
 
 <style scoped>
-.app-rail { width: 68px; min-width: 68px; height: 100%; padding: 14px 10px 12px; border-right: 1px solid #dfe3e8; background: #f0f2f5; color: #687382; display: flex; flex-direction: column; justify-content: space-between; position: relative; z-index: 3; }
+.app-rail { width: 60px; min-width: 60px; height: 100%; padding: 14px 9px 12px; border-right: 1px solid #dfe3e8; background: #f0f2f5; color: #687382; display: flex; flex-direction: column; justify-content: space-between; position: relative; z-index: 3; }
+.rail-brand-wrap { position: relative; margin-bottom: 9px; }
+.rail-update { position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; }
+.rail-update span { width: 10px; height: 10px; border: 2px solid #f0f2f5; border-radius: 50%; background: #d9483f; box-shadow: 0 0 0 1px #d9483f; }
+.rail-update:focus-visible { outline: 2px solid #376fe8; border-radius: 5px; }
 .rail-top, .rail-bottom { display: grid; justify-items: center; gap: 9px; }
 .rail-brand, .rail-button { width: 40px; height: 40px; border: 0; border-radius: 9px; background: transparent; color: inherit; display: grid; place-items: center; cursor: pointer; }
 .rail-button { position: relative; }
@@ -117,7 +139,7 @@ onBeforeUnmount(() => {
 .focus-ring-dot { fill: #376fe8; stroke: #fff; stroke-width: 1; transform-box: fill-box; transform-origin: center; }
 .focus-ring.ticking .focus-ring-dot { animation: rail-dot-tick 1s steps(1, end) infinite; }
 @keyframes rail-dot-tick { 0% { transform: scale(1); } 12% { transform: scale(1.45); } 24% { transform: scale(1); } 100% { transform: scale(1); } }
-.rail-brand { margin-bottom: 9px; border-radius: 11px; background: #376fe8; color: #fff; box-shadow: 0 3px 8px rgba(55,111,232,.22); }
+.rail-brand { border-radius: 11px; background: #376fe8; color: #fff; box-shadow: 0 3px 8px rgba(55,111,232,.22); }
 .rail-brand span { font-size: 17px; font-weight: 800; }
 .rail-divider { width: 28px; height: 1px; margin: 3px 0; background: #d9dee5; }
 .rail-button:hover { background: #e1e5eb; color: #2f66d6; }

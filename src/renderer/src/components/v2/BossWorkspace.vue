@@ -475,14 +475,14 @@ watch([sortMode, groupBy], ([mode, group]) => {
   try { localStorage.setItem(viewOptionsKey, JSON.stringify({ sortMode: mode, groupBy: group })) } catch { /* Keep the choice in memory. */ }
 })
 const dateGroupExpanded = ref({})
-const sidebarWidth = ref(224)
+const sidebarWidth = ref(160)
 const detailWidth = ref(390)
 const resizeState = ref(null)
 const sidebarCollapsed = ref(false)
 const detailCollapsed = ref(false)
 const detailAvailable = computed(() => !pomodoroImmersive.value && store.section !== 'contacts')
 const showDetailPanel = computed(() => detailAvailable.value && Boolean(store.selectedTask) && !detailCollapsed.value)
-const expandedSidebarWidth = ref(224)
+const expandedSidebarWidth = ref(160)
 const expandedDetailWidth = ref(390)
 let selectionRequest = 0
 watch(() => store.selectedTaskId, () => { detailCollapsed.value = false }, { flush: 'sync' })
@@ -490,7 +490,7 @@ const refreshing = ref(false)
 const rescheduleDialogOpen = ref(false)
 const rescheduling = ref(false)
 const planRenderError = ref('')
-const SIDEBAR_MIN = 176
+const SIDEBAR_MIN = 160
 const SIDEBAR_MAX = 300
 const DETAIL_MIN = 320
 const DETAIL_MAX = 520
@@ -757,7 +757,7 @@ onMounted(async () => {
   if (savedWidths) {
     try {
       const parsed = JSON.parse(savedWidths)
-      if (Number.isFinite(parsed.sidebar)) {
+      if (parsed.sidebarLayoutVersion === 2 && Number.isFinite(parsed.sidebar)) {
         sidebarWidth.value = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, parsed.sidebar))
         expandedSidebarWidth.value = sidebarWidth.value
       }
@@ -853,6 +853,7 @@ function endResize() {
 
 function persistPaneWidths() {
   window.sessionStorage.setItem('bosstodo-pane-widths', JSON.stringify({
+    sidebarLayoutVersion: 2,
     sidebar: sidebarWidth.value,
     detail: detailWidth.value,
     sidebarCollapsed: sidebarCollapsed.value
@@ -876,7 +877,7 @@ async function collapseDetail() {
 function expandPane(kind) {
   if (kind === 'sidebar') {
     sidebarCollapsed.value = false
-    sidebarWidth.value = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, expandedSidebarWidth.value || 224))
+    sidebarWidth.value = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, expandedSidebarWidth.value || SIDEBAR_MIN))
   } else {
     detailCollapsed.value = false
     detailWidth.value = Math.max(DETAIL_MIN, Math.min(DETAIL_MAX, expandedDetailWidth.value || 390))

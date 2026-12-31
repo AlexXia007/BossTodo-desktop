@@ -57,7 +57,7 @@ function createService({ current = currentRelease, fetchImpl, response = { respo
 }
 
 async function main() {
-  assert.equal(CHECK_INTERVAL_MS, 4 * 60 * 60 * 1000);
+  assert.equal(CHECK_INTERVAL_MS, 24 * 60 * 60 * 1000);
   assert.equal(safeReleaseFiles(releaseInfo, new URL(`${base}/releases/windows-x64/`)).length, 2);
   assert.equal(safeReleaseFiles({ version: '2.0.3', files: [{ url: 'https://other.example/installer.exe' }] },
     new URL(`${base}/releases/windows-x64/`)).length, 0, 'foreign release file URLs are rejected');
@@ -75,6 +75,10 @@ async function main() {
   const emptyChannel = { code: 'OK', message: '完成', data: null };
   const empty = createService({ current: emptyChannel });
   await empty.service.start();
+  assert.equal(empty.service.timer._idleTimeout, CHECK_INTERVAL_MS, 'Running clients recheck every 24 hours');
+  const dailyTimer = empty.service.timer;
+  await empty.service.start();
+  assert.equal(empty.service.timer, dailyTimer, 'Repeated starts do not create duplicate timers');
   assert.equal(empty.service.getState().status, 'no_release');
   const checked = await empty.service.checkNow();
   assert.equal(checked.status, 'no_release');
@@ -136,8 +140,11 @@ async function main() {
   recheck.service.attach();
   recheck.service.handleAvailable(releaseInfo);
   await recheck.service.handleDownloaded(releaseInfo);
+  assert.equal(recheck.service.getState().status, 'downloaded');
+  assert.equal(recheckCount, 1);
+  await recheck.service.installDownloaded();
   assert.equal(recheck.service.getState().status, 'withdrawn');
-  assert.equal(recheck.prompts.length, 1);
+  assert.equal(recheck.prompts.length, 0);
   assert.equal(recheckCount, 2, 'release is checked again immediately before install');
   assert.equal(recheck.updater.installCall, undefined);
   recheck.service.dispose();
@@ -147,9 +154,11 @@ async function main() {
   valid.service.attach();
   valid.service.handleAvailable(releaseInfo);
   await valid.service.handleDownloaded(releaseInfo);
+  assert.equal(valid.updater.installCall, undefined, 'Downloading does not install');
+  assert.equal(valid.prompts.length, 0, 'Downloading stays silent');
+  await valid.service.installDownloaded();
   assert.deepEqual(valid.updater.installCall, [false, true]);
-  assert.equal(valid.prompts[0].buttons[0], '重启并安装');
-  assert.equal(valid.prompts[0].buttons[1], '稍后');
+  assert.equal(valid.prompts.length, 0);
   assert.equal(valid.updater.requestHeaders['X-BossTodo-Client-Platform'], 'win32');
   assert.equal(valid.updater.requestHeaders['X-BossTodo-Sync-Phase'], 'synced');
   valid.service.dispose();
@@ -160,15 +169,30 @@ async function main() {
   later.service.handleAvailable(releaseInfo);
   await later.service.handleDownloaded(releaseInfo);
   assert.equal(later.service.getState().status, 'downloaded');
-  assert.equal(later.prompts.length, 1);
-  assert.equal(later.prompts[0].message, '版本 2.0.3 已下载并校验。');
+  assert.equal(later.prompts.length, 0);
   await later.service.handleDownloaded(releaseInfo);
-  assert.equal(later.prompts.length, 1, 'A duplicate update-downloaded event must not open another prompt.');
+  assert.equal(later.prompts.length, 0, 'Duplicate download events stay silent.');
   await later.service.checkNow({ automatic: true });
-  assert.equal(later.prompts.length, 1, 'Background checks do not reopen a dismissed prompt');
   await later.service.checkNow();
-  assert.equal(later.prompts.length, 2, 'Explicit check reopens the verified install prompt without downloading again');
+  assert.equal(later.prompts.length, 0, 'Manual and automatic checks never prompt to install');
+  assert.equal(later.updater.installCall, undefined);
   later.service.dispose();
+
+  let latestPublished = currentRelease;
+  const newer = createService({ fetchImpl: async () => ({ ok: true, json: async () => latestPublished }) });
+  await newer.service.refreshFeed();
+  newer.service.handleAvailable(releaseInfo);
+  await newer.service.handleDownloaded(releaseInfo);
+  latestPublished = { ...currentRelease, version: '2.0.4' };
+  const newerInfo = { ...releaseInfo, version: '2.0.4' };
+  newer.updater.checkForUpdates = async () => {
+    newer.service.handleAvailable(newerInfo);
+    return { updateInfo: newerInfo };
+  };
+  await newer.service.checkNow({ automatic: true });
+  assert.equal(newer.service.getState().availableVersion, '2.0.4', 'Daily checks replace an older downloaded candidate immediately');
+  assert.equal(newer.updater.installCall, undefined);
+  newer.service.dispose();
 
   let unblock;
   let requests = 0;
@@ -227,6 +251,7 @@ async function main() {
   assert.equal(safeReleaseFiles(releaseInfo, prefixed.service.feedUrl).length, 0);
   prefixed.service.handleAvailable(prefixedInfo);
   await prefixed.service.handleDownloaded(prefixedInfo);
+  await prefixed.service.installDownloaded();
   assert.equal(verificationUrl, `${subpath}/releases/windows-x64/current`);
   assert.deepEqual(prefixed.updater.installCall, [false, true]);
   prefixed.service.dispose();
@@ -239,7 +264,34 @@ async function main() {
   assert.equal(failedDownload.prompts.length, 0, 'failed download must not be treated as downloaded');
   failedDownload.service.dispose();
 
-  console.log('PASS updater smoke: trusted URLs, offline, corruption, release withdrawal, install revalidation, concurrent checks, prompt deduplication and packaged cache configuration');
+  const premature = createService();
+  await premature.service.installDownloaded();
+  await premature.service.refreshFeed();
+  premature.service.handleAvailable(releaseInfo);
+  await premature.service.installDownloaded();
+  assert.equal(premature.updater.installCall, undefined, 'Installation requires a verified download');
+  premature.service.dispose();
+
+  const repeated = createService();
+  await repeated.service.refreshFeed();
+  repeated.service.handleAvailable(releaseInfo);
+  await repeated.service.handleDownloaded(releaseInfo);
+  let installs = 0;
+  repeated.updater.quitAndInstall = () => installs++;
+  await Promise.all([repeated.service.installDownloaded(), repeated.service.installDownloaded()]);
+  await repeated.service.installDownloaded();
+  assert.equal(installs, 1, 'Repeated clicks dispatch installation once');
+  repeated.service.dispose();
+
+  const disposed = createService();
+  await disposed.service.refreshFeed();
+  disposed.service.handleAvailable(releaseInfo);
+  await disposed.service.handleDownloaded(releaseInfo);
+  disposed.service.dispose();
+  await disposed.service.installDownloaded();
+  assert.equal(disposed.updater.installCall, undefined, 'Disposed services do not install');
+
+  console.log('PASS updater smoke: daily checks, quiet download, explicit installation, revalidation, duplicate clicks, trusted URLs, offline, corruption, withdrawal and packaged cache configuration');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

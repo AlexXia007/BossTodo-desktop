@@ -73,6 +73,49 @@ async function main() {
     assert.equal(path.resolve(await app.evaluate(({ app }) => app.getPath('userData'))), profile);
     const manager = await windowFor(app, 'task-manager');
     await manager.locator('.workspace').waitFor();
+    await manager.getByRole('button', { name: '暂时使用本地清单', exact: true }).click();
+    const dimensions = () => manager.evaluate(() => ({
+      rail: Math.round(document.querySelector('.app-rail').getBoundingClientRect().width),
+      sidebar: Math.round(document.querySelector('.sidebar')?.getBoundingClientRect().width),
+      overflow: document.documentElement.scrollWidth > innerWidth
+    }));
+    assert.equal((await dimensions()).rail, 60);
+    assert.equal((await dimensions()).sidebar, 160);
+    assert.equal(await manager.getByTestId('open-desktop-update').count(), 0);
+    // Old remembered defaults adopt the compact width. New manual choices persist.
+    await manager.evaluate(() => sessionStorage.setItem('bosstodo-pane-widths', JSON.stringify({ sidebar: 224, detail: 390 })));
+    await manager.reload();
+    await manager.locator('.sidebar').waitFor();
+    assert.equal((await dimensions()).sidebar, 160);
+    const resizeSidebar = async delta => {
+      const rect = await manager.locator('.sidebar-resizer').boundingBox();
+      const y = rect.y + 80;
+      await manager.mouse.move(rect.x + rect.width / 2, y);
+      await manager.mouse.down();
+      await manager.mouse.move(rect.x + rect.width / 2 + delta, y, { steps: 8 });
+      await manager.mouse.up();
+    };
+    await resizeSidebar(60);
+    assert.equal((await dimensions()).sidebar, 220);
+    await manager.reload();
+    await manager.locator('.sidebar').waitFor();
+    assert.equal((await dimensions()).sidebar, 220);
+    await resizeSidebar(-70);
+    assert.equal((await dimensions()).sidebar, 160, 'Minimum stays expanded near the threshold');
+    await resizeSidebar(-40);
+    await manager.getByRole('button', { name: '展开事项导航栏', exact: true }).waitFor();
+    assert.equal(await manager.locator('.sidebar').count(), 0);
+    await manager.getByRole('button', { name: '展开事项导航栏', exact: true }).click();
+    assert.equal((await dimensions()).sidebar, 160);
+    for (const width of [1120, 1320]) {
+      await app.evaluate(({ BrowserWindow }, width) => {
+        const win = BrowserWindow.getAllWindows().find(win => win.webContents.getURL().includes('task-manager'));
+        if (win.isMaximized()) win.unmaximize();
+        win.setContentSize(width, 760);
+      }, width);
+      assert.equal((await dimensions()).overflow, false);
+    }
+    checks.push('双侧栏宽度、旧默认收窄、拖动放宽与记忆、最小宽度、继续拖窄收起及按钮展开');
     await manager.evaluate(async () => {
       const list = await window.bosstodo.lists.save({ name: '客户方案' });
       await window.bosstodo.contacts.save({ name: '示例联系人' });
@@ -139,6 +182,8 @@ async function main() {
         ipcMain.handle('bosstodo:app:update-state', () => record.service.getState());
         ipcMain.removeHandler('bosstodo:app:update-check');
         ipcMain.handle('bosstodo:app:update-check', () => record.service.checkNow());
+        ipcMain.removeHandler('bosstodo:app:update-install');
+        ipcMain.handle('bosstodo:app:update-install', () => record.service.installDownloaded());
         void record.service.start();
       }, { root, origin, cacheName });
     }
@@ -158,6 +203,13 @@ async function main() {
     published = true;
     await settings.getByRole('button', { name: '检查更新', exact: true }).click();
     await settings.waitForFunction(() => document.querySelector('.update-copy small')?.textContent.includes('已发现新版本'));
+    const indicator = manager.getByTestId('open-desktop-update');
+    await indicator.waitFor();
+    await manager.screenshot({ path: path.join(output, 'compact-sidebar-update-dot.png'), scale: 'css' });
+    await indicator.click();
+    await settings.waitForURL(/tab=general&section=update/);
+    await settings.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '桌面自动更新');
+    await shot('update-deep-link');
     releaseHold(); holdFile = null;
     await settings.getByRole('progressbar').waitFor();
     await shot('automatic-download');
@@ -175,8 +227,7 @@ async function main() {
     });
     assert.equal(completed.sha512, sha512);
     assert(completed.insideProfile && completed.interval);
-    assert.equal(completed.prompts.length, 1);
-    assert.deepEqual(completed.prompts[0].buttons, ['重启并安装', '稍后']);
+    assert.equal(completed.prompts.length, 0);
     assert.equal(completed.installs.length, 0);
     assert(completed.states.includes('downloading') && completed.states.includes('downloaded'));
     await shot('update-ready');
@@ -185,12 +236,15 @@ async function main() {
       await record.service.handleDownloaded({ version: '9.0.0' });
       await record.service.checkNow({ automatic: true });
     });
-    assert.equal(await app.evaluate(() => globalThis.acceptanceUpdates.prompts.length), 1);
-    checks.push('真实本机文件自动下载、SHA-512校验、自动提示、稍后不安装、自动检查不重复提示');
+    assert.equal(await app.evaluate(() => globalThis.acceptanceUpdates.prompts.length), 0);
+    assert.equal(await indicator.count(), 1, 'Ready indicator remains until installation');
+    await settings.getByRole('button', { name: '重启并安装', exact: true }).waitFor();
+    checks.push('真实文件自动下载与SHA-512校验、无弹窗和自动安装、左上角提示及设置定位');
     published = false;
-    await settings.getByRole('button', { name: '查看安装提示', exact: true }).click();
+    await settings.getByRole('button', { name: '重启并安装', exact: true }).click();
     await settings.getByText('此版本已撤回或无法核验，未安装。', { exact: true }).waitFor();
     assert.equal(await app.evaluate(() => globalThis.acceptanceUpdates.installs.length), 0);
+    await indicator.waitFor({ state: 'hidden' });
     await shot('withdrawn-update');
     checks.push('已下载版本撤回后复核拦截安装');
     published = true; corrupted = true;
@@ -199,10 +253,20 @@ async function main() {
     assert.equal(await app.evaluate(() => globalThis.acceptanceUpdates.prompts.length), 0);
     assert.equal(await app.evaluate(() => globalThis.acceptanceUpdates.installs.length), 0);
     checks.push('真实损坏文件被electron-updater哈希校验拒绝，无安装提示');
+    await indicator.waitFor({ state: 'hidden' });
+    corrupted = false;
+    await configureUpdater('explicit-install-fixture');
+    await settings.getByRole('button', { name: '重启并安装', exact: true }).waitFor({ timeout: 30000 });
+    assert.equal(await app.evaluate(() => globalThis.acceptanceUpdates.installs.length), 0);
+    await settings.getByRole('button', { name: '重启并安装', exact: true }).click();
+    await app.evaluate(() => {
+      if (globalThis.acceptanceUpdates.installs.length !== 1) throw new Error('Expected exactly one explicit installation');
+    });
+    checks.push('仅用户点击后调用安装入口，安装前再次核对发布状态');
     assert(requests.some(request => request.path === filePath));
     assert.equal(await settings.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await fs.writeFile(path.join(output, 'acceptance.json'), JSON.stringify({ passed: true, checks,
-      realFileDownload: true, realElectronUpdater: true, nativePromptOptionsVerified: true,
+      realFileDownload: true, realElectronUpdater: true, quietDownloadVerified: true, explicitInstallVerified: true,
       installerExecuted: false, productionDataTouched: false, requests }, null, 2));
     console.log(JSON.stringify({ passed: true, checks, output }, null, 2));
   } catch (error) {

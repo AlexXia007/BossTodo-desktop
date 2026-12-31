@@ -145,6 +145,7 @@ const api = {
     getInfo: () => ipcRenderer.invoke('bosstodo:app:info'),
     getUpdateState: () => ipcRenderer.invoke('bosstodo:app:update-state'),
     checkForUpdates: () => ipcRenderer.invoke('bosstodo:app:update-check'),
+    installUpdate: () => ipcRenderer.invoke('bosstodo:app:update-install'),
     quit: () => ipcRenderer.invoke('bosstodo:app:quit'),
     openExternal: (url) => ipcRenderer.invoke('bosstodo:app:open-external', url),
     setAutoStart: (enabled) => ipcRenderer.invoke('bosstodo:app:auto-start', enabled)

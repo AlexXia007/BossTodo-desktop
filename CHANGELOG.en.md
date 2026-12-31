@@ -2,6 +2,11 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Back to the README](README.en.md)
 
+## Unreleased
+
+- Check for updates on startup and daily while running. New versions download in the background; the top-left dot opens the update section in General settings, where installation requires an explicit click.
+- Narrow the app rail to 60px and use 160px as the default and minimum task navigation width, retaining resize and drag-to-collapse.
+
 ## [3.0.8] - 2026-12-30 · Stable
 
 - The floating entry now fills its square with the brand icon, without an outer white border or frame, retaining the blue background, white speech bubble and orange check.

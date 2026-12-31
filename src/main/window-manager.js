@@ -211,8 +211,9 @@ class WindowManager {
     const sections = new Set(['profile', 'security', 'sync', 'agent']);
     const tab = tabs.has(options.tab) ? options.tab : 'general';
     const requestedSection = options.section;
-    const section = tab === 'account' && sections.has(requestedSection) ? requestedSection : '';
-    const route = tab === 'general'
+    const section = tab === 'general' && requestedSection === 'update' ? 'update'
+      : tab === 'account' && sections.has(requestedSection) ? requestedSection : '';
+    const route = tab === 'general' && !section
       ? 'settings'
       : `settings?tab=${encodeURIComponent(tab)}${section ? `&section=${encodeURIComponent(section)}` : ''}`;
     if (this.settingsWindow && !this.settingsWindow.isDestroyed()) {
